@@ -32,6 +32,21 @@ button {
   cursor: pointer;
 }
 
+button.quiet {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--muted);
+}
+
 button:disabled {
   opacity: 0.6;
+}
+
+output {
+  font: 1.4rem ui-monospace, Consolas, monospace;
+  text-align: center;
+  user-select: all;
+  background: var(--them);
+  padding: 0.75rem;
+  border-radius: 0.75rem;
 }

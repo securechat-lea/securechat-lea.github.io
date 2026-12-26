@@ -8,56 +8,143 @@ function toPhone(input) {
   return digits.length === 10 ? `+1${digits}` : null
 }
 
+async function call(body) {
+  const { data, error } = await supabase.functions.invoke('accounts', { body })
+  if (error) throw new Error('Couldn’t reach the server. Try again.')
+  if (data.error) throw new Error(data.error)
+  return data
+}
+
+function Field({ label, ...props }) {
+  return (
+    <label>
+      {label}
+      <input required {...props} />
+    </label>
+  )
+}
+
+const titles = { signin: 'Sign in', join: 'Join with invite', recover: 'Reset password' }
+
 function SignIn() {
-  const [phone, setPhone] = useState('')
-  const [password, setPassword] = useState('')
+  const [mode, setMode] = useState('signin')
+  const [values, setValues] = useState({ phone: '', name: '', code: '', password: '' })
+  const [recovery, setRecovery] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const bind = (key) => ({
+    value: values[key],
+    onChange: (e) => setValues({ ...values, [key]: e.target.value }),
+  })
 
-  async function submit(event) {
-    event.preventDefault()
-    const number = toPhone(phone)
-    if (!number) return setError('Enter a 10-digit phone number.')
+  async function signIn() {
+    const { error } = await supabase.auth.signInWithPassword(
+      { phone: toPhone(values.phone), password: values.password })
+    if (error) throw error
+  }
+
+  async function run(task) {
     setBusy(true)
     setError('')
-    const { error } = await supabase.auth.signInWithPassword({ phone: number, password })
-    if (error) setError(error.message)
+    try { await task() } catch (e) { setError(e.message) }
     setBusy(false)
+  }
+
+  function submit(event) {
+    event.preventDefault()
+    const phone = toPhone(values.phone)
+    if (!phone) return setError('Enter a 10-digit phone number.')
+    run(async () => {
+      if (mode === 'signin') return signIn()
+      const data = await call({ ...values, action: mode, phone })
+      setRecovery(data.recovery)
+    })
+  }
+
+  if (recovery) {
+    return (
+      <section>
+        <p>Save this recovery code somewhere safe. It’s shown only once.</p>
+        <output>{recovery}</output>
+        {error && <p role="alert">{error}</p>}
+        <button disabled={busy} onClick={() => run(signIn)}>I saved it, sign me in</button>
+      </section>
+    )
   }
 
   return (
     <form onSubmit={submit}>
-      <label>
-        Phone number
-        <input type="tel" autoComplete="username" value={phone}
-          onChange={(e) => setPhone(e.target.value)} required />
-      </label>
-      <label>
-        Password
-        <input type="password" autoComplete="current-password" value={password}
-          onChange={(e) => setPassword(e.target.value)} required />
-      </label>
+      <Field label="Phone number" type="tel" autoComplete="username" {...bind('phone')} />
+      {mode !== 'signin' &&
+        <Field label={mode === 'join' ? 'Invite code' : 'Recovery code'} {...bind('code')} />}
+      {mode === 'join' && <Field label="Your name" maxLength={40} {...bind('name')} />}
+      <Field label={mode === 'signin' ? 'Password' : 'New password (12+ characters)'}
+        type="password" minLength={mode === 'signin' ? undefined : 12}
+        autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+        {...bind('password')} />
       {error && <p role="alert">{error}</p>}
-      <button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      <button disabled={busy}>{busy ? 'Please wait…' : titles[mode]}</button>
+      {Object.keys(titles).filter((m) => m !== mode).map((m) => (
+        <button key={m} type="button" className="quiet"
+          onClick={() => { setMode(m); setError('') }}>
+          {titles[m]}
+        </button>
+      ))}
     </form>
   )
 }
 
 function Home({ userId }) {
+  const [me, setMe] = useState(null)
   const [status, setStatus] = useState('Loading…')
+  const [phone, setPhone] = useState('')
+  const [result, setResult] = useState(null)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     supabase.from('profiles').select('display_name, is_owner').eq('id', userId).maybeSingle()
       .then(({ data, error }) => {
+        setMe(data)
         if (error) setStatus(`Couldn’t load your profile: ${error.message}`)
         else if (!data) setStatus('This account doesn’t have access.')
         else setStatus(`Signed in as ${data.display_name}${data.is_owner ? ' (owner)' : ''}.`)
       })
   }, [userId])
 
+  async function request(body, label) {
+    setError('')
+    setResult(null)
+    if (body.action === 'invite' && !body.phone) return setError('Enter a 10-digit phone number.')
+    try {
+      const data = await call(body)
+      setResult({ label, code: data.code ?? data.recovery })
+    } catch (e) { setError(e.message) }
+  }
+
+  const invite = (kind, label) =>
+    request({ action: 'invite', kind, phone: toPhone(phone) }, label)
+
   return (
     <section>
       <p>{status}</p>
+      {me && <>
+        <Field label="Member’s phone number" type="tel" value={phone}
+          onChange={(e) => setPhone(e.target.value)} />
+        <button onClick={() => invite('join',
+          `Text this invite code and ${window.location.origin} to them. It lasts 7 days.`)}>
+          Create invite
+        </button>
+        {me.is_owner && <button className="quiet" onClick={() => invite('recovery',
+          'Give them this reset code. They choose “Reset password”.')}>
+          Create password reset code
+        </button>}
+        <button className="quiet" onClick={() => request({ action: 'recovery_code' },
+          'Your new recovery code. Save it now; older ones no longer work.')}>
+          Get my recovery code
+        </button>
+      </>}
+      {result && <><p>{result.label}</p><output>{result.code}</output></>}
+      {error && <p role="alert">{error}</p>}
       <button onClick={() => supabase.auth.signOut({ scope: 'local' })}>Sign out</button>
     </section>
   )
