@@ -84,6 +84,13 @@ function SignIn() {
         {...bind('password')} />
       {error && <p role="alert">{error}</p>}
       <button disabled={busy}>{busy ? 'Please wait…' : titles[mode]}</button>
+      {mode === 'signin' && <button type="button" className="quiet" disabled={busy}
+        onClick={() => run(async () => {
+          const { error } = await supabase.auth.signInWithPasskey()
+          if (error) throw error
+        })}>
+        Sign in with passkey
+      </button>}
       {Object.keys(titles).filter((m) => m !== mode).map((m) => (
         <button key={m} type="button" className="quiet"
           onClick={() => { setMode(m); setError('') }}>
@@ -121,6 +128,14 @@ function Home({ userId }) {
     } catch (e) { setError(e.message) }
   }
 
+  async function addPasskey() {
+    setError('')
+    setResult(null)
+    const { error } = await supabase.auth.registerPasskey()
+    if (error) setError(error.message)
+    else setStatus('Passkey saved. You can use it the next time you sign in.')
+  }
+
   const invite = (kind, label) =>
     request({ action: 'invite', kind, phone: toPhone(phone) }, label)
 
@@ -128,6 +143,7 @@ function Home({ userId }) {
     <section>
       <p>{status}</p>
       {me && <>
+        <button onClick={addPasskey}>Set up a passkey</button>
         <Field label="Member’s phone number" type="tel" value={phone}
           onChange={(e) => setPhone(e.target.value)} />
         <button onClick={() => invite('join',

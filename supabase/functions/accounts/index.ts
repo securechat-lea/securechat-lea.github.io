@@ -3,7 +3,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
   JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')!)['default'],
-  { auth: { persistSession: false } },
+  { auth: { persistSession: false, experimental: { passkey: true } } },
 )
 
 const cors = {
@@ -108,6 +108,13 @@ async function handle(req: Request) {
 
     const { error } = await admin.auth.admin.updateUserById(userId, { password })
     if (error) return { error: error.message }
+    // A lost device may hold a passkey, so remove them all
+    const keys = await admin.auth.admin.passkey.listPasskeys({ userId })
+    if (keys.error) throw keys.error
+    for (const key of keys.data ?? []) {
+      const removed = await admin.auth.admin.passkey.deletePasskey({ userId, passkeyId: key.id })
+      if (removed.error) throw removed.error
+    }
     const ended = await admin.rpc('end_sessions', { target: userId })
     if (ended.error) throw ended.error
     return { recovery: await newRecovery(userId) }
