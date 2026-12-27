@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 import { useLive } from './live.js'
 import Thread from './Thread.jsx'
+import Search from './Search.jsx'
 import './chat.css'
 import './layout.css'
 import './list.css'
@@ -28,6 +29,7 @@ export default function Chats({ userId, tabs, account }) {
   const [people, setPeople] = useState([])
   const [chats, setChats] = useState([])
   const [openId, setOpenId] = useState(null)
+  const [focus, setFocus] = useState(null) // message picked from search
   const [picked, setPicked] = useState(null) // null means the picker is closed
   const [title, setTitle] = useState('')
   const [menu, setMenu] = useState(null)
@@ -99,6 +101,13 @@ export default function Chats({ userId, tabs, account }) {
         <button disabled={!picked.length} onClick={start}>Start chat</button>
       </>}
       {!picked && <>
+        <Search label="Search all chats" onPick={(r) => {
+          setFocus(r)
+          setOpenId(r.conversation_id)
+        }} describe={(r) => {
+          const chat = chats.find((c) => c.id === r.conversation_id)
+          return `${chat ? chatName(chat) : 'Chat'} · ${nameOf(r.sender_id)}`
+        }} />
         {(showArchived || archivedCount > 0) && (
           <button className="quiet" onClick={() => setShowArchived(!showArchived)}>
             {showArchived ? '‹ Back to chats' : `Archived (${archivedCount})`}
@@ -107,7 +116,7 @@ export default function Chats({ userId, tabs, account }) {
         {visible.map((c) => (
           <div key={c.id} className="chat-row">
             <button className={c.id === openId ? 'row' : 'row quiet'}
-              onClick={() => setOpenId(c.id)}>
+              onClick={() => { setFocus(null); setOpenId(c.id) }}>
               <span className="line">
                 <span>{c.pinned && '📌 '}<strong>{chatName(c)}</strong></span>
                 <small>{when(c.last_at)}</small>
@@ -149,7 +158,7 @@ export default function Chats({ userId, tabs, account }) {
       </aside>
       <div className="pane">
         {open ? <Thread key={open.id} chat={open} title={chatName(open)} userId={userId}
-          nameOf={nameOf} onBack={() => setOpenId(null)} />
+          nameOf={nameOf} focus={focus} onBack={() => setOpenId(null)} />
           : <p className="empty">Select a chat to start messaging.</p>}
       </div>
     </div>

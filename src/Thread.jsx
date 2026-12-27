@@ -3,9 +3,12 @@ import { supabase } from './supabase.js'
 import { useLive } from './live.js'
 import { Attachment, VoiceButton, sendFile } from './Media.jsx'
 import Camera from './Camera.jsx'
+import Search from './Search.jsx'
 import { notify } from './push.js'
 
 const check = ({ error }) => { if (error) throw error }
+const snippet = (m) => !m ? 'Message unavailable'
+  : m.deleted_at ? 'Message deleted' : m.body || m.file_name
 const emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 const tally = (reactions) => Object.values(reactions)
   .reduce((all, e) => ({ ...all, [e]: (all[e] ?? 0) + 1 }), {})
@@ -29,7 +32,7 @@ function Preview({ file, onRemove, disabled }) {
   )
 }
 
-export default function Thread({ chat, title, userId, nameOf, onBack }) {
+export default function Thread({ chat, title, userId, nameOf, focus, onBack }) {
   const [messages, setMessages] = useState([])
   const [readers, setReaders] = useState([])
   const [text, setText] = useState('')
@@ -37,6 +40,13 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
   const [camera, setCamera] = useState(false)
   const [menu, setMenu] = useState(null)
   const [editing, setEditing] = useState(null)
+  const [replyTo, setReplyTo] = useState(null)
+  const [quotable, setQuotable] = useState(new Map())
+  const [limit, setLimit] = useState(100)
+  const [more, setMore] = useState(false)
+  const [searching, setSearching] = useState(false)
+  const [target, setTarget] = useState(focus)
+  const jumped = useRef(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const end = useRef(null)
@@ -45,9 +55,9 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
   const load = useCallback(async () => {
     const [m, r] = await Promise.all([
       supabase.from('messages')
-        .select('id, sender_id, body, created_at, deleted_at, edited_at, reactions, file_path, file_name, file_type, hidden_messages(user_id)')
+        .select('id, sender_id, body, created_at, deleted_at, edited_at, reactions, reply_to, file_path, file_name, file_type, hidden_messages(user_id)')
         .eq('conversation_id', chat.id)
-        .order('created_at', { ascending: false }).limit(100),
+        .order('created_at', { ascending: false }).limit(limit),
       supabase.from('conversation_members')
         .select('user_id, last_read_at, profiles(removed_at)').eq('conversation_id', chat.id),
     ])
@@ -55,11 +65,21 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
     if (failed) return setError(failed.message)
     setReaders(r.data.filter(
       (x) => x.user_id !== userId && !x.profiles?.removed_at))
+    // Also fetch quoted messages that are older than the ones loaded
+    const known = new Set(m.data.map((x) => x.id))
+    const missing = [...new Set(m.data.map((x) => x.reply_to)
+      .filter((id) => id && !known.has(id)))]
+    const older = missing.length ? await supabase.from('messages')
+      .select('id, sender_id, body, file_name, deleted_at, created_at, hidden_messages(user_id)')
+      .in('id', missing) : { data: [] }
+    setQuotable(new Map([...m.data, ...(older.data ?? [])]
+      .filter((x) => !x.hidden_messages.length).map((x) => [x.id, x])))
+    setMore(m.data.length === limit)
     setMessages(m.data.filter((x) => !x.hidden_messages.length).reverse())
     if (m.data.length && !document.hidden) {
       await supabase.rpc('mark_read', { chat: chat.id, up_to: m.data[0].created_at })
     }
-  }, [chat.id, userId])
+  }, [chat.id, userId, limit])
   useLive('messages', `conversation_id=eq.${chat.id}`, load)
   useLive('conversation_members', `conversation_id=eq.${chat.id}`, load)
 
@@ -71,6 +91,24 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
 
   const lastId = messages.at(-1)?.id
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [lastId])
+
+  useEffect(() => { if (focus) setTarget(focus) }, [focus])
+
+  // Load far enough back to include the message we are jumping to
+  useEffect(() => {
+    if (!target) return
+    supabase.from('messages').select('id', { count: 'exact', head: true })
+      .eq('conversation_id', chat.id).gte('created_at', target.created_at)
+      .then(({ count }) => setLimit((n) => Math.max(n, (count ?? 0) + 20)))
+  }, [target, chat.id])
+
+  useEffect(() => {
+    if (!target || jumped.current === target) return
+    const element = document.getElementById(`m-${target.id}`)
+    if (!element) return
+    jumped.current = target
+    element.scrollIntoView({ block: 'center' })
+  }, [target, messages])
 
   const pick = useCallback((files) => {
     const fits = files.filter(
@@ -117,18 +155,22 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
     if (!drafts.length && !body) return
     run(async () => {
       if (!drafts.length) {
-        check(await supabase.from('messages').insert({ conversation_id: chat.id, body }))
+        check(await supabase.from('messages')
+          .insert({ conversation_id: chat.id, body, reply_to: replyTo?.id }))
       }
       // The caption goes with the first file; anything unsent stays selected
       let caption = body
+      let reply = replyTo?.id
       for (const file of drafts) {
-        await sendFile(chat.id, file, caption)
+        await sendFile(chat.id, file, caption, reply)
         caption = ''
+        reply = null
         setText('')
         setDrafts((all) => all.filter((f) => f !== file))
       }
       notify(chat.id)
       setText('')
+      setReplyTo(null)
     })
   }
 
@@ -157,13 +199,30 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
       <div className="top">
         <button className="quiet back" aria-label="Back" onClick={onBack}>‹</button>
         <h2>{title}</h2>
+        <button type="button" className="quiet" aria-label="Search this chat"
+          aria-pressed={searching} onClick={() => setSearching(!searching)}>🔍</button>
+        {searching && <Search chatId={chat.id} label="Search this chat"
+          describe={(r) => nameOf(r.sender_id)}
+          onPick={(r) => { setSearching(false); setTarget(r) }} />}
       </div>
+      {more && <button type="button" className="quiet"
+        onClick={() => setLimit(limit + 100)}>Load older messages</button>}
       <ul className="thread">
         {messages.map((m) => {
           const mine = m.sender_id === userId
           return (
-            <li key={m.id} className={`bubble ${mine ? 'me' : 'them'}`}>
+            <li key={m.id} id={`m-${m.id}`}
+              className={`bubble ${mine ? 'me' : 'them'}${target?.id === m.id ? ' found' : ''}`}>
               {chat.is_group && !mine && <small>{nameOf(m.sender_id)}</small>}
+              {m.reply_to && !m.deleted_at && <button type="button" className="quote"
+                onClick={() => {
+                  const quoted = quotable.get(m.reply_to)
+                  if (quoted) setTarget({ id: quoted.id, created_at: quoted.created_at })
+                }}>
+                {quotable.has(m.reply_to) &&
+                  <strong>{nameOf(quotable.get(m.reply_to).sender_id)}: </strong>}
+                {snippet(quotable.get(m.reply_to))}
+              </button>}
               {m.file_path && <Attachment message={m} />}
               {m.deleted_at ? <em>This message was deleted</em> : m.body}
               {!m.deleted_at && <div className="meta">
@@ -188,8 +247,15 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
                 {!m.deleted_at && emojis.map((emoji) => (
                   <button key={emoji} type="button" onClick={() => react(m, emoji)}>{emoji}</button>
                 ))}
+                {!m.deleted_at && <button type="button" onClick={() => {
+                  setMenu(null)
+                  if (editing) setText('')
+                  setEditing(null)
+                  setReplyTo(m)
+                }}>Reply</button>}
                 {mine && !m.deleted_at && <button type="button" onClick={() => {
                   setMenu(null)
+                  setReplyTo(null)
                   setDrafts([])
                   setEditing(m)
                   setText(m.body)
@@ -205,6 +271,10 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
       {!messages.length && <p>No messages yet. Say hello.</p>}
       <div ref={end} />
       <form className="composer" onSubmit={send}>
+        {replyTo && <div className="draft">
+          <span>Replying to {nameOf(replyTo.sender_id)}: {snippet(replyTo).slice(0, 80)}</span>
+          <button type="button" className="quiet" onClick={() => setReplyTo(null)}>Cancel</button>
+        </div>}
         {editing && <div className="draft">
           <span>Editing message</span>
           <button type="button" className="quiet"
@@ -229,8 +299,9 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
         {!drafts.length && !editing && !text.trim()
           ? <VoiceButton disabled={busy} onError={setError}
               onRecorded={(file) => run(async () => {
-                await sendFile(chat.id, file)
+                await sendFile(chat.id, file, '', replyTo?.id)
                 notify(chat.id)
+                setReplyTo(null)
               })} />
           : <button disabled={busy}>{busy ? '…' : editing ? 'Save' : 'Send'}</button>}
         {error && <p role="alert">{error}</p>}

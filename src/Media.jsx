@@ -21,7 +21,7 @@ async function shrink(file) {
   }
 }
 
-export async function sendFile(chatId, original, body = '') {
+export async function sendFile(chatId, original, body = '', replyTo = null) {
   const file = await shrink(original)
   if (file.size > 50 * 1024 * 1024) throw new Error(`${file.name} is over 50 MB.`)
   const path = `${chatId}/${crypto.randomUUID()}`
@@ -30,6 +30,7 @@ export async function sendFile(chatId, original, body = '') {
   const { error } = await supabase.from('messages').insert({
     conversation_id: chatId,
     body,
+    reply_to: replyTo,
     file_path: path,
     file_name: file.name,
     file_type: file.type || 'application/octet-stream',

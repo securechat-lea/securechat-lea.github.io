@@ -1,0 +1,46 @@
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex-basis: 100%;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 50dvh;
+  overflow-y: auto;
+}
+
+.search .results button {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.top {
+  flex-wrap: wrap;
+}
+
+.top h2 {
+  flex: 1;
+  min-width: 0;
+}
+
+.bubble button.quote {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-left: 3px solid currentColor;
+  border-radius: 0.3rem;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.bubble.found {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
