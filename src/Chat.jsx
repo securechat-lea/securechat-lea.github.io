@@ -33,7 +33,7 @@ export default function Chats({ userId, tabs, account }) {
   const [picked, setPicked] = useState(null) // null means the picker is closed
   const [title, setTitle] = useState('')
   const [menu, setMenu] = useState(null)
-  const [showArchived, setShowArchived] = useState(false)
+  const [view, setView] = useState('chats') // chats, archived or trash
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
@@ -77,9 +77,23 @@ export default function Chats({ userId, tabs, account }) {
     load()
   }
 
+  async function removeChat(chat, action) {
+    const question = action === 'delete' || action === 'purge'
+      ? `Permanently delete your copy of “${chatName(chat)}”? This can’t be undone.`
+      : null
+    if (question && !window.confirm(question)) return
+    setError('')
+    const { error } = await supabase.rpc('chat_trash', { chat: chat.id, action })
+    if (error) return window.alert(error.message)
+    if (action === 'trash' || action === 'delete') setOpenId(null)
+    load()
+  }
+
   const open = chats.find((c) => c.id === openId)
-  const archivedCount = chats.filter((c) => c.archived).length
-  const visible = chats.filter((c) => c.archived === showArchived)
+  const listed = chats.filter((c) => !c.hidden)
+  const archivedCount = listed.filter((c) => c.archived).length
+  const trashed = chats.filter((c) => c.trashed)
+  const visible = listed.filter((c) => c.archived === (view === 'archived'))
     .sort((a, b) => b.pinned - a.pinned || new Date(b.last_at) - new Date(a.last_at))
 
   const list = (
@@ -108,12 +122,27 @@ export default function Chats({ userId, tabs, account }) {
           const chat = chats.find((c) => c.id === r.conversation_id)
           return `${chat ? chatName(chat) : 'Chat'} · ${nameOf(r.sender_id)}`
         }} />
-        {(showArchived || archivedCount > 0) && (
-          <button className="quiet" onClick={() => setShowArchived(!showArchived)}>
-            {showArchived ? '‹ Back to chats' : `Archived (${archivedCount})`}
-          </button>
-        )}
-        {visible.map((c) => (
+        {view !== 'chats' &&
+          <button className="quiet" onClick={() => setView('chats')}>‹ Back to chats</button>}
+        {view === 'chats' && archivedCount > 0 &&
+          <button className="quiet" onClick={() => setView('archived')}>
+            Archived ({archivedCount})
+          </button>}
+        {view === 'chats' && trashed.length > 0 &&
+          <button className="quiet" onClick={() => setView('trash')}>
+            🗑 Trash ({trashed.length})
+          </button>}
+        {view === 'trash' && trashed.map((c) => (
+          <div key={c.id} className="chat-row">
+            <strong>{chatName(c)}</strong>
+            <div className="actions">
+              <button onClick={() => removeChat(c, 'restore')}>Restore</button>
+              <button onClick={() => removeChat(c, 'purge')}>Delete permanently</button>
+            </div>
+          </div>
+        ))}
+        {view === 'trash' && !trashed.length && <p>Trash is empty.</p>}
+        {view !== 'trash' && visible.map((c) => (
           <div key={c.id} className="chat-row">
             <button className={c.id === openId ? 'row' : 'row quiet'}
               onClick={() => { setFocus(null); setOpenId(c.id) }}>
@@ -143,7 +172,7 @@ export default function Chats({ userId, tabs, account }) {
             </div>}
           </div>
         ))}
-        {!visible.length && <p>{showArchived ? 'No archived chats.'
+        {view !== 'trash' && !visible.length && <p>{view === 'archived' ? 'No archived chats.'
           : 'No chats yet. Tap “New chat” to start one.'}</p>}
       </>}
       {error && <p role="alert">{error}</p>}
@@ -158,7 +187,8 @@ export default function Chats({ userId, tabs, account }) {
       </aside>
       <div className="pane">
         {open ? <Thread key={open.id} chat={open} title={chatName(open)} userId={userId}
-          nameOf={nameOf} focus={focus} onBack={() => setOpenId(null)} />
+          nameOf={nameOf} focus={focus}
+          onRemove={(action) => removeChat(open, action)} onBack={() => setOpenId(null)} />
           : <p className="empty">Select a chat to start messaging.</p>}
       </div>
     </div>

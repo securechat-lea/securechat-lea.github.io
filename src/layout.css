@@ -63,7 +63,7 @@
     flex: 1 0 auto;
   }
 
-  .pane .top button {
+  .pane .top button.back {
     display: none;
   }
 

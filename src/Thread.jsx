@@ -32,7 +32,7 @@ function Preview({ file, onRemove, disabled }) {
   )
 }
 
-export default function Thread({ chat, title, userId, nameOf, focus, onBack }) {
+export default function Thread({ chat, title, userId, nameOf, focus, onBack, onRemove }) {
   const [messages, setMessages] = useState([])
   const [readers, setReaders] = useState([])
   const [text, setText] = useState('')
@@ -47,6 +47,9 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack }) {
   const [searching, setSearching] = useState(false)
   const [target, setTarget] = useState(focus)
   const jumped = useRef(null)
+  const [chatMenu, setChatMenu] = useState(false)
+  const swipe = useRef(null)
+  const box = useRef(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const end = useRef(null)
@@ -174,6 +177,35 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack }) {
     })
   }
 
+  function startReply(m) {
+    setMenu(null)
+    if (editing) setText('')
+    setEditing(null)
+    setReplyTo(m)
+    box.current?.focus()
+  }
+
+  const onControl = (e) => e.target.closest('button, audio, video')
+
+  // Swipe a message to the right to reply (touch screens)
+  function swipeStart(e, m) {
+    if (e.pointerType === 'mouse' || m.deleted_at || onControl(e)) return
+    swipe.current = { m, element: e.currentTarget, x: e.clientX, distance: 0 }
+  }
+  function swipeMove(e) {
+    const s = swipe.current
+    if (!s) return
+    s.distance = Math.max(0, Math.min(80, e.clientX - s.x))
+    s.element.style.transform = s.distance > 10 ? `translateX(${s.distance}px)` : ''
+  }
+  function swipeEnd(e) {
+    const s = swipe.current
+    if (!s) return
+    swipe.current = null
+    s.element.style.transform = ''
+    if (e.type === 'pointerup' && s.distance >= 50) startReply(s.m)
+  }
+
   function react(m, emoji) {
     setMenu(null)
     run(async () => check(await supabase.rpc('react',
@@ -201,6 +233,12 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack }) {
         <h2>{title}</h2>
         <button type="button" className="quiet" aria-label="Search this chat"
           aria-pressed={searching} onClick={() => setSearching(!searching)}>🔍</button>
+        <button type="button" className="quiet" aria-label="Chat options"
+          onClick={() => setChatMenu(!chatMenu)}>⋯</button>
+        {chatMenu && <div className="actions">
+          <button type="button" onClick={() => onRemove('trash')}>Move chat to Trash</button>
+          <button type="button" onClick={() => onRemove('delete')}>Delete permanently</button>
+        </div>}
         {searching && <Search chatId={chat.id} label="Search this chat"
           describe={(r) => nameOf(r.sender_id)}
           onPick={(r) => { setSearching(false); setTarget(r) }} />}
@@ -212,7 +250,10 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack }) {
           const mine = m.sender_id === userId
           return (
             <li key={m.id} id={`m-${m.id}`}
-              className={`bubble ${mine ? 'me' : 'them'}${target?.id === m.id ? ' found' : ''}`}>
+              className={`bubble ${mine ? 'me' : 'them'}${target?.id === m.id ? ' found' : ''}`}
+              onPointerDown={(e) => swipeStart(e, m)} onPointerMove={swipeMove}
+              onPointerUp={swipeEnd} onPointerCancel={swipeEnd}
+              onDoubleClick={(e) => { if (!m.deleted_at && !onControl(e)) startReply(m) }}>
               {chat.is_group && !mine && <small>{nameOf(m.sender_id)}</small>}
               {m.reply_to && !m.deleted_at && <button type="button" className="quote"
                 onClick={() => {
@@ -247,12 +288,6 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack }) {
                 {!m.deleted_at && emojis.map((emoji) => (
                   <button key={emoji} type="button" onClick={() => react(m, emoji)}>{emoji}</button>
                 ))}
-                {!m.deleted_at && <button type="button" onClick={() => {
-                  setMenu(null)
-                  if (editing) setText('')
-                  setEditing(null)
-                  setReplyTo(m)
-                }}>Reply</button>}
                 {mine && !m.deleted_at && <button type="button" onClick={() => {
                   setMenu(null)
                   setReplyTo(null)
@@ -294,7 +329,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack }) {
           disabled={busy || !!editing} onClick={() => picker.current.click()}>+</button>
         <button type="button" className="quiet" aria-label="Take a photo"
           disabled={busy || !!editing} onClick={() => setCamera(true)}>📷</button>
-        <input aria-label="Message" placeholder={drafts.length ? 'Add a caption' : 'Message'}
+        <input ref={box} aria-label="Message" placeholder={drafts.length ? 'Add a caption' : 'Message'}
           maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} />
         {!drafts.length && !editing && !text.trim()
           ? <VoiceButton disabled={busy} onError={setError}

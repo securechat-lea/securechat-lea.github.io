@@ -2,23 +2,28 @@
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.top .search {
   flex-basis: 100%;
 }
 
 .results {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
   max-height: 50dvh;
   overflow-y: auto;
 }
 
 .search .results button {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
+  display: block;
+  width: 100%;
+  margin-bottom: 0.4rem;
   text-align: left;
   overflow-wrap: anywhere;
+}
+
+.results button > * {
+  display: block;
 }
 
 .top {
@@ -43,4 +48,14 @@
 .bubble.found {
   outline: 3px solid var(--text);
   outline-offset: 2px;
+}
+
+/* Lets a sideways swipe reach the app while up and down still scrolls */
+.bubble {
+  touch-action: pan-y;
+  transition: transform 0.1s;
+}
+
+.top .actions {
+  flex-basis: 100%;
 }
