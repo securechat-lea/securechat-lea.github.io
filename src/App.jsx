@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 import './auth.css'
+import Chats from './Chat.jsx'
 
 function toPhone(input) {
   let digits = input.replace(/\D/g, '')
@@ -166,6 +167,21 @@ function Home({ userId }) {
   )
 }
 
+function Main({ userId }) {
+  const [view, setView] = useState('chats')
+  return (
+    <>
+      <nav>
+        <button className={view === 'chats' ? '' : 'quiet'}
+          onClick={() => setView('chats')}>Chats</button>
+        <button className={view === 'account' ? '' : 'quiet'}
+          onClick={() => setView('account')}>Account</button>
+      </nav>
+      {view === 'chats' ? <Chats userId={userId} /> : <Home userId={userId} />}
+    </>
+  )
+}
+
 export default function App() {
   const [session, setSession] = useState(undefined)
 
@@ -176,12 +192,12 @@ export default function App() {
 
   return (
     <main className="screen">
-      <header>
+      {!session && <header>
         <h1>Secure Chat</h1>
         <p>A private chat for invited people.</p>
-      </header>
+      </header>}
       {session === undefined ? <p>Loading…</p>
-        : session ? <Home userId={session.user.id} />
+        : session ? <Main key={session.user.id} userId={session.user.id} />
         : <SignIn />}
     </main>
   )
