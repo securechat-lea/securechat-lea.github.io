@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
 import { supabase } from './supabase.js'
 import './chat.css'
+import './layout.css'
 import { useLive } from './live.js'
 import Thread from './Thread.jsx'
 
-export default function Chats({ userId }) {
+export default function Chats({ userId, tabs, account }) {
   const [people, setPeople] = useState([])
   const [chats, setChats] = useState([])
   const [openId, setOpenId] = useState(null)
@@ -42,12 +43,7 @@ export default function Chats({ userId }) {
   }
 
   const open = chats.find((c) => c.id === openId)
-  if (open) {
-    return <Thread key={open.id} chat={open} title={chatName(open)} userId={userId}
-      nameOf={nameOf} onBack={() => setOpenId(null)} />
-  }
-
-  return (
+  const list = (
     <section>
       <button onClick={() => { load(); setPicked(picked ? null : []) }}>
         {picked ? 'Cancel' : 'New chat'}
@@ -66,12 +62,27 @@ export default function Chats({ userId }) {
         <button disabled={!picked.length} onClick={start}>Start chat</button>
       </>}
       {!picked && chats.map((c) => (
-        <button key={c.id} className="quiet" onClick={() => setOpenId(c.id)}>
+        <button key={c.id} className={c.id === openId ? 'row' : 'row quiet'}
+          onClick={() => setOpenId(c.id)}>
           {chatName(c)}
         </button>
       ))}
       {!picked && !chats.length && <p>No chats yet. Tap “New chat” to start one.</p>}
       {error && <p role="alert">{error}</p>}
     </section>
+  )
+
+  return (
+    <div className={open ? 'app has-chat' : 'app'}>
+      <aside>
+        {tabs}
+        {account ?? list}
+      </aside>
+      <div className="pane">
+        {open ? <Thread key={open.id} chat={open} title={chatName(open)} userId={userId}
+          nameOf={nameOf} onBack={() => setOpenId(null)} />
+          : <p className="empty">Select a chat to start messaging.</p>}
+      </div>
+    </div>
   )
 }

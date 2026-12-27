@@ -172,17 +172,16 @@ function Home({ userId }) {
 function Main({ userId }) {
   const [view, setView] = useState('chats')
   useEffect(() => { cleanUp() }, [])
-  return (
-    <>
+  const tabs = (
       <nav>
         <button className={view === 'chats' ? '' : 'quiet'}
           onClick={() => setView('chats')}>Chats</button>
         <button className={view === 'account' ? '' : 'quiet'}
           onClick={() => setView('account')}>Account</button>
       </nav>
-      {view === 'chats' ? <Chats userId={userId} /> : <Home userId={userId} />}
-    </>
   )
+  return <Chats userId={userId} tabs={tabs}
+    account={view === 'account' ? <Home userId={userId} /> : null} />
 }
 
 export default function App() {
@@ -194,7 +193,7 @@ export default function App() {
   }, [])
 
   return (
-    <main className="screen">
+    <main className={session ? 'screen wide' : 'screen'}>
       {!session && <header>
         <h1>Secure Chat</h1>
         <p>A private chat for invited people.</p>
