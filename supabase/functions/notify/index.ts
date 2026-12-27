@@ -41,6 +41,7 @@ async function notify(req: Request) {
       payload,
       {
         TTL: 86400,
+        urgency: 'high', // lets sleeping Android phones receive it promptly
         vapidDetails: {
           subject: 'https://securechat-lea.github.io',
           publicKey: Deno.env.get('VAPID_PUBLIC_KEY')!,
@@ -50,6 +51,7 @@ async function notify(req: Request) {
     )
     const response = await fetch(push.endpoint,
       { method: push.method, headers: push.headers, body: push.body })
+    console.log('Push', new URL(device.endpoint).hostname, response.status)
     if (response.status === 404 || response.status === 410) {
       await admin.from('push_subscriptions').delete().eq('endpoint', device.endpoint)
     } else if (!response.ok) {

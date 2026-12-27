@@ -28,3 +28,17 @@ export async function disablePush() {
 }
 
 export const notify = (chatId) => supabase.functions.invoke('notify', { body: { chatId } })
+
+// Is this device subscribed? If so, make sure the server still has it.
+export async function isPushOn() {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return false
+  const worker = await navigator.serviceWorker?.getRegistration()
+  if (!(await worker?.pushManager?.getSubscription())) return false
+  await enablePush()
+  return true
+}
+
+export async function testNotification() {
+  const worker = await navigator.serviceWorker.ready
+  await worker.showNotification('Secure Chat', { body: 'Test notification', icon: '/icon-192.png' })
+}
