@@ -5,10 +5,12 @@ import { supabase } from './supabase.js'
 export function useLive(table, filter, load) {
   useEffect(() => {
     load()
-    const channel = supabase.channel(`${table}-${crypto.randomUUID()}`)
-      .on('postgres_changes',
-        { event: '*', schema: 'public', table, ...(filter && { filter }) }, load)
-      .subscribe((status) => { if (status === 'SUBSCRIBED') load() })
+    let channel = supabase.channel(`live-${crypto.randomUUID()}`)
+    for (const name of table.split(',')) {
+      channel = channel.on('postgres_changes',
+        { event: '*', schema: 'public', table: name, ...(filter && { filter }) }, load)
+    }
+    channel.subscribe((status) => { if (status === 'SUBSCRIBED') load() })
     const wake = () => { if (!document.hidden) load() }
     document.addEventListener('visibilitychange', wake)
     return () => {
