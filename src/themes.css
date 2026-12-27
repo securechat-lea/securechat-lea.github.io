@@ -1,0 +1,37 @@
+:root[data-theme='blue'] {
+  --bg: #eef2fb; --text: #131c33; --muted: #505c7a;
+  --them: #ffffff; --me: #2450b8; --me-text: #ffffff;
+}
+
+:root[data-theme='plum'] {
+  --bg: #f6f0f7; --text: #2a1630; --muted: #6b5272;
+  --them: #ffffff; --me: #7a2e86; --me-text: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='blue'] {
+    --bg: #0f1524; --text: #e7ecf9; --muted: #a3afcd;
+    --them: #202a42; --me: #8fb0ff; --me-text: #0a1433;
+  }
+
+  :root[data-theme='plum'] {
+    --bg: #1a101d; --text: #f3e8f5; --muted: #c0a6c6;
+    --them: #34223a; --me: #e3a1ee; --me-text: #2b0a31;
+  }
+}
+
+.member {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.member span {
+  overflow-wrap: anywhere;
+}
+
+.member small {
+  display: block;
+  color: var(--muted);
+}

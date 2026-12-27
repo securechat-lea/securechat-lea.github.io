@@ -38,6 +38,26 @@ async function newRecovery(userId: string) {
   return code
 }
 
+async function removePasskeys(userId: string) {
+  const keys = await admin.auth.admin.passkey.listPasskeys({ userId })
+  if (keys.error) throw keys.error
+  for (const key of keys.data ?? []) {
+    const removed = await admin.auth.admin.passkey.deletePasskey({ userId, passkeyId: key.id })
+    if (removed.error) throw removed.error
+  }
+}
+
+async function removeMember(userId: string) {
+  const check = ({ error }: { error: unknown }) => { if (error) throw error }
+  // This blocks database and file access at once
+  check(await admin.from('profiles')
+    .update({ removed_at: new Date().toISOString() }).eq('id', userId))
+  check(await admin.from('invites').delete().eq('invited_by', userId).is('used_at', null))
+  check(await admin.auth.admin.updateUserById(userId, { ban_duration: '876000h' }))
+  check(await admin.rpc('end_sessions', { target: userId }))
+  await removePasskeys(userId)
+}
+
 // Marks an invite as used in one step, so it cannot be used twice
 async function claim(code: string, phone: string, kind: string) {
   const { data } = await admin.from('invites')
@@ -49,14 +69,19 @@ async function claim(code: string, phone: string, kind: string) {
 }
 
 async function handle(req: Request) {
-  const { action, phone, code, name, password, kind = 'join' } = await req.json()
+  const { action, phone, code, name, password, target, kind = 'join' } = await req.json()
 
-  if (action === 'invite' || action === 'recovery_code') {
+  if (['invite', 'recovery_code', 'remove'].includes(action)) {
     const token = (req.headers.get('Authorization') ?? '').replace('Bearer ', '')
     const { data } = await admin.auth.getUser(token)
     const me = data.user && await activeProfile(data.user.id)
     if (!me) return { error: 'Please sign in again.' }
     if (action === 'recovery_code') return { recovery: await newRecovery(me.id) }
+    if (action === 'remove') {
+      if (!me.is_owner || target === me.id) return { error: 'You can’t remove that member.' }
+      await removeMember(target)
+      return {}
+    }
 
     if (!['join', 'recovery'].includes(kind)) return { error: 'Unknown invite type.' }
     if (kind === 'recovery' && !me.is_owner) return { error: 'Only the owner can do that.' }
@@ -108,13 +133,7 @@ async function handle(req: Request) {
 
     const { error } = await admin.auth.admin.updateUserById(userId, { password })
     if (error) return { error: error.message }
-    // A lost device may hold a passkey, so remove them all
-    const keys = await admin.auth.admin.passkey.listPasskeys({ userId })
-    if (keys.error) throw keys.error
-    for (const key of keys.data ?? []) {
-      const removed = await admin.auth.admin.passkey.deletePasskey({ userId, passkeyId: key.id })
-      if (removed.error) throw removed.error
-    }
+    await removePasskeys(userId)
     const ended = await admin.rpc('end_sessions', { target: userId })
     if (ended.error) throw ended.error
     return { recovery: await newRecovery(userId) }

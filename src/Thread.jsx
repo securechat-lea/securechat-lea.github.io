@@ -49,11 +49,12 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
         .eq('conversation_id', chat.id)
         .order('created_at', { ascending: false }).limit(100),
       supabase.from('conversation_members')
-        .select('user_id, last_read_at').eq('conversation_id', chat.id),
+        .select('user_id, last_read_at, profiles(removed_at)').eq('conversation_id', chat.id),
     ])
     const failed = m.error || r.error
     if (failed) return setError(failed.message)
-    setReaders(r.data.filter((x) => x.user_id !== userId))
+    setReaders(r.data.filter(
+      (x) => x.user_id !== userId && !x.profiles?.removed_at))
     setMessages(m.data.filter((x) => !x.hidden_messages.length).reverse())
     if (m.data.length && !document.hidden) {
       await supabase.rpc('mark_read', { chat: chat.id, up_to: m.data[0].created_at })

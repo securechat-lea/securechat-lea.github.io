@@ -3,6 +3,8 @@ import { supabase } from './supabase.js'
 import './auth.css'
 import { disablePush } from './push.js'
 import Notifications from './Notifications.jsx'
+import ThemePicker from './Theme.jsx'
+import Members from './Members.jsx'
 import Chats from './Chat.jsx'
 import AutoDelete, { cleanUp } from './AutoDelete.jsx'
 
@@ -149,6 +151,7 @@ function Home({ userId }) {
       {me && <>
         <AutoDelete userId={userId} />
         <Notifications />
+        <ThemePicker />
         <button onClick={addPasskey}>Set up a passkey</button>
         <Field label="Member’s phone number" type="tel" value={phone}
           onChange={(e) => setPhone(e.target.value)} />
@@ -167,6 +170,7 @@ function Home({ userId }) {
       </>}
       {result && <><p>{result.label}</p><output>{result.code}</output></>}
       {error && <p role="alert">{error}</p>}
+      {me && <Members userId={userId} isOwner={me.is_owner} />}
       <button onClick={async () => {
         await disablePush().catch(() => {})
         await supabase.auth.signOut({ scope: 'local' })
