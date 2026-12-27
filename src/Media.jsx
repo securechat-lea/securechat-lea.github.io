@@ -6,7 +6,7 @@ async function shrink(file) {
   if (!['image/jpeg', 'image/png', 'image/webp', 'image/heic'].includes(file.type)) return file
   try {
     const image = await createImageBitmap(file)
-    const scale = Math.min(1, 1600 / Math.max(image.width, image.height))
+    const scale = Math.min(1, 2560 / Math.max(image.width, image.height))
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(image.width * scale)
     canvas.height = Math.round(image.height * scale)
@@ -14,7 +14,7 @@ async function shrink(file) {
     paint.fillStyle = '#fff'
     paint.fillRect(0, 0, canvas.width, canvas.height)
     paint.drawImage(image, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.8))
+    const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.85))
     return new File([blob], `${file.name.replace(/\.\w+$/, '')}.jpg`, { type: 'image/jpeg' })
   } catch {
     return file
@@ -23,7 +23,7 @@ async function shrink(file) {
 
 export async function sendFile(chatId, original, body = '') {
   const file = await shrink(original)
-  if (file.size > 10 * 1024 * 1024) throw new Error('Files must be under 10 MB.')
+  if (file.size > 50 * 1024 * 1024) throw new Error(`${file.name} is over 50 MB.`)
   const path = `${chatId}/${crypto.randomUUID()}`
   const upload = await supabase.storage.from('attachments').upload(path, file)
   if (upload.error) throw upload.error

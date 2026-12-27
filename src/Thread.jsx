@@ -2,18 +2,38 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import { useLive } from './live.js'
 import { Attachment, VoiceButton, sendFile } from './Media.jsx'
+import Camera from './Camera.jsx'
 
 const check = ({ error }) => { if (error) throw error }
 const emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 const tally = (reactions) => Object.values(reactions)
   .reduce((all, e) => ({ ...all, [e]: (all[e] ?? 0) + 1 }), {})
 
+function Preview({ file, onRemove, disabled }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    const next = URL.createObjectURL(file)
+    setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [file])
+
+  return (
+    <div className="thumb">
+      {file.type.startsWith('image/') ? <img src={url} alt={file.name} />
+        : file.type.startsWith('video/') ? <video src={url} muted playsInline preload="metadata" />
+        : <span>{file.name}</span>}
+      <button type="button" aria-label={`Remove ${file.name}`}
+        disabled={disabled} onClick={onRemove}>×</button>
+    </div>
+  )
+}
+
 export default function Thread({ chat, title, userId, nameOf, onBack }) {
   const [messages, setMessages] = useState([])
   const [readers, setReaders] = useState([])
   const [text, setText] = useState('')
-  const [draft, setDraft] = useState(null)
-  const [preview, setPreview] = useState('')
+  const [drafts, setDrafts] = useState([])
+  const [camera, setCamera] = useState(false)
   const [menu, setMenu] = useState(null)
   const [editing, setEditing] = useState(null)
   const [error, setError] = useState('')
@@ -50,32 +70,24 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
   const lastId = messages.at(-1)?.id
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [lastId])
 
-  const pick = useCallback((file) => {
-    if (!file.type.startsWith('image/') && file.size > 10 * 1024 * 1024) {
-      return setError('Files must be under 10 MB.')
-    }
-    setError('')
+  const pick = useCallback((files) => {
+    const fits = files.filter(
+      (f) => f.type.startsWith('image/') || f.size <= 50 * 1024 * 1024)
+    setError(fits.length < files.length ? 'Files over 50 MB were left out.' : '')
     setEditing(null)
-    setDraft(file)
+    setDrafts((all) => [...all, ...fits])
   }, [])
 
   useEffect(() => {
     const paste = (e) => {
-      const file = e.clipboardData?.files[0]
-      if (!file) return
+      const files = [...(e.clipboardData?.files ?? [])]
+      if (!files.length) return
       e.preventDefault()
-      pick(file)
+      pick(files)
     }
     document.addEventListener('paste', paste)
     return () => document.removeEventListener('paste', paste)
   }, [pick])
-
-  useEffect(() => {
-    if (!draft) return
-    const url = URL.createObjectURL(draft)
-    setPreview(url)
-    return () => URL.revokeObjectURL(url)
-  }, [draft])
 
   async function run(task) {
     setBusy(true)
@@ -100,11 +112,19 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
         setText('')
       })
     }
-    if (!draft && !body) return
+    if (!drafts.length && !body) return
     run(async () => {
-      if (draft) await sendFile(chat.id, draft, body)
-      else check(await supabase.from('messages').insert({ conversation_id: chat.id, body }))
-      setDraft(null)
+      if (!drafts.length) {
+        check(await supabase.from('messages').insert({ conversation_id: chat.id, body }))
+      }
+      // The caption goes with the first file; anything unsent stays selected
+      let caption = body
+      for (const file of drafts) {
+        await sendFile(chat.id, file, caption)
+        caption = ''
+        setText('')
+        setDrafts((all) => all.filter((f) => f !== file))
+      }
       setText('')
     })
   }
@@ -132,7 +152,7 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
   return (
     <div className="chat">
       <div className="top">
-        <button className="quiet" onClick={onBack}>Back</button>
+        <button className="quiet back" aria-label="Back" onClick={onBack}>‹</button>
         <h2>{title}</h2>
       </div>
       <ul className="thread">
@@ -167,7 +187,7 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
                 ))}
                 {mine && !m.deleted_at && <button type="button" onClick={() => {
                   setMenu(null)
-                  setDraft(null)
+                  setDrafts([])
                   setEditing(m)
                   setText(m.body)
                 }}>Edit</button>}
@@ -187,27 +207,29 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
           <button type="button" className="quiet"
             onClick={() => { setEditing(null); setText('') }}>Cancel</button>
         </div>}
-        {draft && <div className="draft">
-          {draft.type.startsWith('image/') ? <img src={preview} alt="Preview" />
-            : draft.type.startsWith('video/') ? <video src={preview} controls playsInline />
-            : <span>{draft.name}</span>}
-          <button type="button" className="quiet" disabled={busy}
-            onClick={() => setDraft(null)}>Remove</button>
+        {drafts.length > 0 && <div className="draft">
+          {drafts.map((file, i) => <Preview key={`${file.name}-${file.lastModified}-${i}`}
+            file={file} disabled={busy}
+            onRemove={() => setDrafts((all) => all.filter((f) => f !== file))} />)}
         </div>}
-        <input type="file" hidden ref={picker} onChange={(e) => {
-          const file = e.target.files[0]
+        <input type="file" multiple hidden ref={picker} onChange={(e) => {
+          const files = [...e.target.files]
           e.target.value = ''
-          if (file) pick(file)
+          if (files.length) pick(files)
         }} />
         <button type="button" className="quiet" aria-label="Add photo or file"
           disabled={busy || !!editing} onClick={() => picker.current.click()}>+</button>
-        <input aria-label="Message" placeholder={draft ? 'Add a caption' : 'Message'}
+        <button type="button" className="quiet" aria-label="Take a photo"
+          disabled={busy || !!editing} onClick={() => setCamera(true)}>📷</button>
+        <input aria-label="Message" placeholder={drafts.length ? 'Add a caption' : 'Message'}
           maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} />
-        {!draft && !editing && <VoiceButton disabled={busy} onError={setError}
-          onRecorded={(file) => run(() => sendFile(chat.id, file))} />}
-        <button disabled={busy}>{busy ? '…' : editing ? 'Save' : 'Send'}</button>
+        {!drafts.length && !editing && !text.trim()
+          ? <VoiceButton disabled={busy} onError={setError}
+              onRecorded={(file) => run(() => sendFile(chat.id, file))} />
+          : <button disabled={busy}>{busy ? '…' : editing ? 'Save' : 'Send'}</button>}
         {error && <p role="alert">{error}</p>}
       </form>
+      {camera && <Camera onPhoto={(file) => pick([file])} onClose={() => setCamera(false)} />}
     </div>
   )
 }
