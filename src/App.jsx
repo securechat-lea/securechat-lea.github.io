@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 import './auth.css'
+import { enablePush, disablePush } from './push.js'
 import Chats from './Chat.jsx'
 import AutoDelete, { cleanUp } from './AutoDelete.jsx'
 
@@ -138,6 +139,14 @@ function Home({ userId }) {
     else setStatus('Passkey saved. You can use it the next time you sign in.')
   }
 
+  async function turnOnNotifications() {
+    setError('')
+    try {
+      await enablePush()
+      setStatus('Notifications are on for this device.')
+    } catch (e) { setError(e.message) }
+  }
+
   const invite = (kind, label) =>
     request({ action: 'invite', kind, phone: toPhone(phone) }, label)
 
@@ -146,6 +155,7 @@ function Home({ userId }) {
       <p>{status}</p>
       {me && <>
         <AutoDelete userId={userId} />
+        <button onClick={turnOnNotifications}>Turn on notifications</button>
         <button onClick={addPasskey}>Set up a passkey</button>
         <Field label="Member’s phone number" type="tel" value={phone}
           onChange={(e) => setPhone(e.target.value)} />
@@ -164,7 +174,10 @@ function Home({ userId }) {
       </>}
       {result && <><p>{result.label}</p><output>{result.code}</output></>}
       {error && <p role="alert">{error}</p>}
-      <button onClick={() => supabase.auth.signOut({ scope: 'local' })}>Sign out</button>
+      <button onClick={async () => {
+        await disablePush().catch(() => {})
+        await supabase.auth.signOut({ scope: 'local' })
+      }}>Sign out</button>
     </section>
   )
 }

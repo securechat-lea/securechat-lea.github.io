@@ -3,6 +3,7 @@ import { supabase } from './supabase.js'
 import { useLive } from './live.js'
 import { Attachment, VoiceButton, sendFile } from './Media.jsx'
 import Camera from './Camera.jsx'
+import { notify } from './push.js'
 
 const check = ({ error }) => { if (error) throw error }
 const emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏']
@@ -125,6 +126,7 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
         setText('')
         setDrafts((all) => all.filter((f) => f !== file))
       }
+      notify(chat.id)
       setText('')
     })
   }
@@ -225,7 +227,10 @@ export default function Thread({ chat, title, userId, nameOf, onBack }) {
           maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} />
         {!drafts.length && !editing && !text.trim()
           ? <VoiceButton disabled={busy} onError={setError}
-              onRecorded={(file) => run(() => sendFile(chat.id, file))} />
+              onRecorded={(file) => run(async () => {
+                await sendFile(chat.id, file)
+                notify(chat.id)
+              })} />
           : <button disabled={busy}>{busy ? '…' : editing ? 'Save' : 'Send'}</button>}
         {error && <p role="alert">{error}</p>}
       </form>
