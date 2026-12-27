@@ -21,7 +21,7 @@ async function shrink(file) {
   }
 }
 
-export async function sendFile(chatId, original) {
+export async function sendFile(chatId, original, body = '') {
   const file = await shrink(original)
   if (file.size > 10 * 1024 * 1024) throw new Error('Files must be under 10 MB.')
   const path = `${chatId}/${crypto.randomUUID()}`
@@ -29,6 +29,7 @@ export async function sendFile(chatId, original) {
   if (upload.error) throw upload.error
   const { error } = await supabase.from('messages').insert({
     conversation_id: chatId,
+    body,
     file_path: path,
     file_name: file.name,
     file_type: file.type || 'application/octet-stream',
@@ -41,16 +42,18 @@ export function Attachment({ message }) {
   const { file_path: path, file_name: name, file_type: type } = message
   const image = /^image\/(jpeg|png|gif|webp)$/.test(type)
   const audio = type.startsWith('audio/')
+  const video = type.startsWith('video/')
 
   useEffect(() => {
     supabase.storage.from('attachments')
-      .createSignedUrl(path, 3600, image || audio ? undefined : { download: name })
+      .createSignedUrl(path, 3600, image || audio || video ? undefined : { download: name })
       .then(({ data }) => setUrl(data?.signedUrl ?? ''))
-  }, [path, name, image, audio])
+  }, [path, name, image, audio, video])
 
   if (!url) return <em>Loading file…</em>
   if (image) return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={name} /></a>
   if (audio) return <audio controls preload="metadata" src={url} />
+  if (video) return <video controls playsInline preload="metadata" src={url} />
   return <a href={url}>Download {name}</a>
 }
 

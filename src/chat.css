@@ -87,3 +87,44 @@ form.composer button {
 .bubble a {
   color: inherit;
 }
+
+.draft {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.draft img,
+.draft video {
+  max-width: 60%;
+  max-height: 8rem;
+  border-radius: 0.75rem;
+}
+
+.bubble video {
+  display: block;
+  width: 14rem;
+  max-width: 100%;
+}
+
+.meta,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+}
+
+.bubble button {
+  background: transparent;
+  color: inherit;
+  padding: 0.15rem 0.5rem;
+}
+
+.actions button {
+  border: 1px solid currentColor;
+}
