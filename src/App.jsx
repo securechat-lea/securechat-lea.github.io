@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 import './auth.css'
 import Chats from './Chat.jsx'
+import AutoDelete, { cleanUp } from './AutoDelete.jsx'
 
 function toPhone(input) {
   let digits = input.replace(/\D/g, '')
@@ -144,6 +145,7 @@ function Home({ userId }) {
     <section>
       <p>{status}</p>
       {me && <>
+        <AutoDelete userId={userId} />
         <button onClick={addPasskey}>Set up a passkey</button>
         <Field label="Member’s phone number" type="tel" value={phone}
           onChange={(e) => setPhone(e.target.value)} />
@@ -169,6 +171,7 @@ function Home({ userId }) {
 
 function Main({ userId }) {
   const [view, setView] = useState('chats')
+  useEffect(() => { cleanUp() }, [])
   return (
     <>
       <nav>
