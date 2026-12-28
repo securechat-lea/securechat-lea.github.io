@@ -3,6 +3,7 @@ import { supabase } from './supabase.js'
 import { useLive } from './live.js'
 import Thread from './Thread.jsx'
 import Search from './Search.jsx'
+import GroupInfo from './GroupInfo.jsx'
 import './chat.css'
 import './layout.css'
 import './list.css'
@@ -46,7 +47,7 @@ export default function Chats({ userId, tabs, account }) {
     setPeople(p.data)
     setChats(c.data)
   }, [])
-  useLive('messages,conversation_members,chat_settings,hidden_messages', null, load)
+  useLive('messages,conversations,conversation_members,chat_settings,hidden_messages', null, load)
 
   // Keeps previews correct when messages expire
   useEffect(() => {
@@ -56,7 +57,7 @@ export default function Chats({ userId, tabs, account }) {
 
   const nameOf = (id) => people.find((p) => p.id === id)?.display_name ?? 'Member'
   const chatName = (chat) => chat.title || chat.member_ids
-    .filter((id) => id !== userId).map(nameOf).join(', ')
+    .filter((id) => id !== userId).map(nameOf).join(', ') || 'Empty group'
 
   async function start() {
     setError('')
@@ -188,7 +189,9 @@ export default function Chats({ userId, tabs, account }) {
       <div className="pane">
         {open ? <Thread key={open.id} chat={open} title={chatName(open)} userId={userId}
           nameOf={nameOf} focus={focus}
-          onRemove={(action) => removeChat(open, action)} onBack={() => setOpenId(null)} />
+          onRemove={(action) => removeChat(open, action)}
+          info={open.is_group &&
+            <GroupInfo chat={open} userId={userId} people={people} onChanged={load} />} onBack={() => setOpenId(null)} />
           : <p className="empty">Select a chat to start messaging.</p>}
       </div>
     </div>

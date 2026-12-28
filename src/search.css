@@ -59,3 +59,12 @@
 .top .actions {
   flex-basis: 100%;
 }
+
+.group-info {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 100%;
+  gap: 0.5rem;
+  max-height: 60dvh;
+  overflow-y: auto;
+}

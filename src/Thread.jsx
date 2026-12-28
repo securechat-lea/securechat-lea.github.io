@@ -32,7 +32,7 @@ function Preview({ file, onRemove, disabled }) {
   )
 }
 
-export default function Thread({ chat, title, userId, nameOf, focus, onBack, onRemove }) {
+export default function Thread({ chat, title, userId, nameOf, focus, onBack, onRemove, info }) {
   const [messages, setMessages] = useState([])
   const [readers, setReaders] = useState([])
   const [text, setText] = useState('')
@@ -48,6 +48,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
   const [target, setTarget] = useState(focus)
   const jumped = useRef(null)
   const [chatMenu, setChatMenu] = useState(false)
+  const [showInfo, setShowInfo] = useState(false)
   const swipe = useRef(null)
   const box = useRef(null)
   const [error, setError] = useState('')
@@ -62,7 +63,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
         .eq('conversation_id', chat.id)
         .order('created_at', { ascending: false }).limit(limit),
       supabase.from('conversation_members')
-        .select('user_id, last_read_at, profiles(removed_at)').eq('conversation_id', chat.id),
+        .select('user_id, last_read_at, joined_at, profiles(removed_at)').eq('conversation_id', chat.id),
     ])
     const failed = m.error || r.error
     if (failed) return setError(failed.message)
@@ -223,8 +224,13 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
     })
   }
 
-  const isRead = (m) => readers.length > 0 && readers.every(
-    (r) => r.last_read_at && new Date(r.last_read_at) >= new Date(m.created_at))
+  // Only people who were in the chat when it was sent count
+  const isRead = (m) => {
+    const sent = new Date(m.created_at)
+    const audience = readers.filter((r) => !r.joined_at || new Date(r.joined_at) < sent)
+    return audience.length > 0 && audience.every(
+      (r) => r.last_read_at && new Date(r.last_read_at) >= sent)
+  }
 
   return (
     <div className="chat">
@@ -236,9 +242,14 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
         <button type="button" className="quiet" aria-label="Chat options"
           onClick={() => setChatMenu(!chatMenu)}>⋯</button>
         {chatMenu && <div className="actions">
+          {info && <button type="button"
+            onClick={() => { setShowInfo(!showInfo); setChatMenu(false) }}>
+            {showInfo ? 'Close group info' : 'Group info'}
+          </button>}
           <button type="button" onClick={() => onRemove('trash')}>Move chat to Trash</button>
           <button type="button" onClick={() => onRemove('delete')}>Delete permanently</button>
         </div>}
+        {showInfo && info}
         {searching && <Search chatId={chat.id} label="Search this chat"
           describe={(r) => nameOf(r.sender_id)}
           onPick={(r) => { setSearching(false); setTarget(r) }} />}

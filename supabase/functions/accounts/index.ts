@@ -58,6 +58,24 @@ async function removeMember(userId: string) {
   await removePasskeys(userId)
 }
 
+async function deleteGroup(chat: string, userId: string) {
+  const { data: group } = await admin.from('conversations').select('created_by')
+    .eq('id', chat).eq('is_group', true).maybeSingle()
+  if (group?.created_by !== userId) return { error: 'Only the group’s creator can delete it.' }
+
+  const files = admin.storage.from('attachments')
+  for (;;) {
+    const found = await files.list(chat, { limit: 100 })
+    if (found.error) throw found.error
+    if (!found.data.length) break
+    const removed = await files.remove(found.data.map((f) => `${chat}/${f.name}`))
+    if (removed.error || !removed.data.length) throw removed.error ?? new Error('Files stuck')
+  }
+  const { error } = await admin.from('conversations').delete().eq('id', chat)
+  if (error) throw error
+  return {}
+}
+
 // Marks an invite as used in one step, so it cannot be used twice
 async function claim(code: string, phone: string, kind: string) {
   const { data } = await admin.from('invites')
@@ -69,14 +87,15 @@ async function claim(code: string, phone: string, kind: string) {
 }
 
 async function handle(req: Request) {
-  const { action, phone, code, name, password, target, kind = 'join' } = await req.json()
+  const { action, phone, code, name, password, target, chat, kind = 'join' } = await req.json()
 
-  if (['invite', 'recovery_code', 'remove'].includes(action)) {
+  if (['invite', 'recovery_code', 'remove', 'delete_group'].includes(action)) {
     const token = (req.headers.get('Authorization') ?? '').replace('Bearer ', '')
     const { data } = await admin.auth.getUser(token)
     const me = data.user && await activeProfile(data.user.id)
     if (!me) return { error: 'Please sign in again.' }
     if (action === 'recovery_code') return { recovery: await newRecovery(me.id) }
+    if (action === 'delete_group') return await deleteGroup(chat, me.id)
     if (action === 'remove') {
       if (!me.is_owner || target === me.id) return { error: 'You can’t remove that member.' }
       await removeMember(target)
