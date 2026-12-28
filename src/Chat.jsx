@@ -4,6 +4,7 @@ import { useLive } from './live.js'
 import Thread from './Thread.jsx'
 import Search from './Search.jsx'
 import GroupInfo from './GroupInfo.jsx'
+import Avatar from './Avatar.jsx'
 import './chat.css'
 import './layout.css'
 import './list.css'
@@ -39,7 +40,7 @@ export default function Chats({ userId, tabs, account }) {
 
   const load = useCallback(async () => {
     const [p, c] = await Promise.all([
-      supabase.from('profiles').select('id, display_name, removed_at').order('display_name'),
+      supabase.from('profiles').select('id, display_name, avatar_path, removed_at').order('display_name'),
       supabase.rpc('chat_list'),
     ])
     const failed = p.error || c.error
@@ -47,7 +48,7 @@ export default function Chats({ userId, tabs, account }) {
     setPeople(p.data)
     setChats(c.data)
   }, [])
-  useLive('messages,conversations,conversation_members,chat_settings,hidden_messages', null, load)
+  useLive('profiles,messages,conversations,conversation_members,chat_settings,hidden_messages', null, load)
 
   // Keeps previews correct when messages expire
   useEffect(() => {
@@ -58,6 +59,12 @@ export default function Chats({ userId, tabs, account }) {
   const nameOf = (id) => people.find((p) => p.id === id)?.display_name ?? 'Member'
   const chatName = (chat) => chat.title || chat.member_ids
     .filter((id) => id !== userId).map(nameOf).join(', ') || 'Empty group'
+
+  const photo = (chat) => {
+    const other = !chat.is_group &&
+      people.find((p) => p.id !== userId && chat.member_ids.includes(p.id))
+    return <Avatar path={other?.avatar_path} name={chatName(chat)} />
+  }
 
   async function start() {
     setError('')
@@ -145,6 +152,7 @@ export default function Chats({ userId, tabs, account }) {
         {view === 'trash' && !trashed.length && <p>Trash is empty.</p>}
         {view !== 'trash' && visible.map((c) => (
           <div key={c.id} className="chat-row">
+            {photo(c)}
             <button className={c.id === openId ? 'row' : 'row quiet'}
               onClick={() => { setFocus(null); setOpenId(c.id) }}>
               <span className="line">
@@ -187,7 +195,7 @@ export default function Chats({ userId, tabs, account }) {
         {account ?? list}
       </aside>
       <div className="pane">
-        {open ? <Thread key={open.id} chat={open} title={chatName(open)} userId={userId}
+        {open ? <Thread key={open.id} chat={open} title={chatName(open)} avatar={photo(open)} userId={userId}
           nameOf={nameOf} focus={focus}
           onRemove={(action) => removeChat(open, action)}
           info={open.is_group &&

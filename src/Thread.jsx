@@ -4,6 +4,7 @@ import { useLive } from './live.js'
 import { Attachment, VoiceButton, sendFile } from './Media.jsx'
 import Camera from './Camera.jsx'
 import Search from './Search.jsx'
+import { useStatus } from './status.js'
 import { notify } from './push.js'
 
 const check = ({ error }) => { if (error) throw error }
@@ -32,7 +33,7 @@ function Preview({ file, onRemove, disabled }) {
   )
 }
 
-export default function Thread({ chat, title, userId, nameOf, focus, onBack, onRemove, info }) {
+export default function Thread({ chat, title, userId, nameOf, focus, onBack, onRemove, info, avatar }) {
   const [messages, setMessages] = useState([])
   const [readers, setReaders] = useState([])
   const [text, setText] = useState('')
@@ -51,6 +52,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
   const [showInfo, setShowInfo] = useState(false)
   const swipe = useRef(null)
   const box = useRef(null)
+  const { line, sendTyping } = useStatus(chat, userId, nameOf)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const end = useRef(null)
@@ -236,7 +238,11 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
     <div className="chat">
       <div className="top">
         <button className="quiet back" aria-label="Back" onClick={onBack}>‹</button>
-        <h2>{title}</h2>
+        {avatar}
+        <div className="title">
+          <h2>{title}</h2>
+          <small>{line}</small>
+        </div>
         <button type="button" className="quiet" aria-label="Search this chat"
           aria-pressed={searching} onClick={() => setSearching(!searching)}>🔍</button>
         <button type="button" className="quiet" aria-label="Chat options"
@@ -341,7 +347,10 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
         <button type="button" className="quiet" aria-label="Take a photo"
           disabled={busy || !!editing} onClick={() => setCamera(true)}>📷</button>
         <input ref={box} aria-label="Message" placeholder={drafts.length ? 'Add a caption' : 'Message'}
-          maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} />
+          maxLength={4000} value={text} onChange={(e) => {
+            setText(e.target.value)
+            if (e.target.value && !editing) sendTyping()
+          }} />
         {!drafts.length && !editing && !text.trim()
           ? <VoiceButton disabled={busy} onError={setError}
               onRecorded={(file) => run(async () => {

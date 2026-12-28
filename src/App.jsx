@@ -5,6 +5,8 @@ import { disablePush } from './push.js'
 import Notifications from './Notifications.jsx'
 import ThemePicker from './Theme.jsx'
 import Members from './Members.jsx'
+import ProfileSettings from './ProfileSettings.jsx'
+import { useHeartbeat } from './status.js'
 import Chats from './Chat.jsx'
 import AutoDelete, { cleanUp } from './AutoDelete.jsx'
 
@@ -149,6 +151,7 @@ function Home({ userId }) {
     <section>
       <p>{status}</p>
       {me && <>
+        <ProfileSettings userId={userId} />
         <AutoDelete userId={userId} />
         <Notifications />
         <ThemePicker />
@@ -182,6 +185,7 @@ function Home({ userId }) {
 function Main({ userId }) {
   const [view, setView] = useState('chats')
   useEffect(() => { cleanUp() }, [])
+  useHeartbeat()
   const tabs = (
       <nav>
         <button className={view === 'chats' ? '' : 'quiet'}

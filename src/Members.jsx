@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
+import Avatar from './Avatar.jsx'
 
 export default function Members({ userId, isOwner }) {
   const [people, setPeople] = useState([])
@@ -7,7 +8,7 @@ export default function Members({ userId, isOwner }) {
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('profiles')
-      .select('id, display_name, invited_by, is_owner, removed_at').order('display_name')
+      .select('id, display_name, avatar_path, invited_by, is_owner, removed_at').order('display_name')
     if (error) return setError(error.message)
     setPeople(data)
   }, [])
@@ -29,6 +30,7 @@ export default function Members({ userId, isOwner }) {
       <h2>Members</h2>
       {people.filter((p) => !p.removed_at).map((p) => (
         <div key={p.id} className="member">
+          <Avatar path={p.avatar_path} name={p.display_name} />
           <span>
             {p.display_name}
             <small>{p.is_owner ? 'Owner' : `Invited by ${nameOf(p.invited_by) ?? 'unknown'}`}</small>
