@@ -62,7 +62,7 @@ export default function Chats({ userId, tabs, account }) {
   async function start() {
     setError('')
     const { data, error } = await supabase.rpc('start_chat',
-      { others: picked, chat_title: picked.length > 1 ? title.trim() || null : null })
+      { others: picked, chat_title: title.trim() || null })
     if (error) return setError(error.message)
     await load()
     setPicked(null)
@@ -111,7 +111,7 @@ export default function Chats({ userId, tabs, account }) {
             {p.display_name}
           </label>
         ))}
-        {picked.length > 1 && <input aria-label="Group name" placeholder="Group name (optional)"
+        {picked.length > 0 && <input aria-label="Group name" placeholder={picked.length > 1 ? 'Group name (optional)' : 'Group name (makes it a group)'}
           maxLength={60} value={title} onChange={(e) => setTitle(e.target.value)} />}
         <button disabled={!picked.length} onClick={start}>Start chat</button>
       </>}
