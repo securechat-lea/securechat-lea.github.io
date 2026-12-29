@@ -2,9 +2,10 @@
 self.addEventListener('push', (event) => {
   const data = event.data?.json() ?? {}
   event.waitUntil(self.registration.showNotification(data.title ?? 'Secure Chat', {
-    body: 'New message',
+    body: data.mention ? 'Mentioned you' : 'New message',
     icon: '/icon-192.png',
     tag: data.tag,
+    data: { chat: data.tag },
     renotify: Boolean(data.tag),
   }))
 })
@@ -12,5 +13,10 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    .then((open) => open.length ? open[0].focus() : self.clients.openWindow('/')))
+    .then((open) => {
+      const chat = event.notification.data?.chat
+      if (!open.length) return self.clients.openWindow(chat ? `/?chat=${chat}` : '/')
+      open[0].postMessage({ chat })
+      return open[0].focus()
+    }))
 })
