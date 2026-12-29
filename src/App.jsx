@@ -1,36 +1,14 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 import './auth.css'
-import { disablePush } from './push.js'
-import Notifications from './Notifications.jsx'
-import ThemePicker from './Theme.jsx'
-import Members from './Members.jsx'
-import ProfileSettings from './ProfileSettings.jsx'
+import './Theme.jsx'
+import Icon from './Icons.jsx'
+import { toPhone, call, Field } from './shared.jsx'
+import { MembersPanel, SettingsPanel } from './Panels.jsx'
+import './design.css'
 import { useHeartbeat } from './status.js'
 import Chats from './Chat.jsx'
-import AutoDelete, { cleanUp } from './AutoDelete.jsx'
-
-function toPhone(input) {
-  let digits = input.replace(/\D/g, '')
-  if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1)
-  return digits.length === 10 ? `+1${digits}` : null
-}
-
-async function call(body) {
-  const { data, error } = await supabase.functions.invoke('accounts', { body })
-  if (error) throw new Error('Couldn’t reach the server. Try again.')
-  if (data.error) throw new Error(data.error)
-  return data
-}
-
-function Field({ label, ...props }) {
-  return (
-    <label>
-      {label}
-      <input required {...props} />
-    </label>
-  )
-}
+import { cleanUp } from './AutoDelete.jsx'
 
 const titles = { signin: 'Sign in', join: 'Join with invite', recover: 'Reset password' }
 
@@ -109,93 +87,23 @@ function SignIn() {
   )
 }
 
-function Home({ userId }) {
-  const [me, setMe] = useState(null)
-  const [status, setStatus] = useState('Loading…')
-  const [phone, setPhone] = useState('')
-  const [result, setResult] = useState(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    supabase.from('profiles').select('display_name, is_owner').eq('id', userId).maybeSingle()
-      .then(({ data, error }) => {
-        setMe(data)
-        if (error) setStatus(`Couldn’t load your profile: ${error.message}`)
-        else if (!data) setStatus('This account doesn’t have access.')
-        else setStatus(`Signed in as ${data.display_name}${data.is_owner ? ' (owner)' : ''}.`)
-      })
-  }, [userId])
-
-  async function request(body, label) {
-    setError('')
-    setResult(null)
-    if (body.action === 'invite' && !body.phone) return setError('Enter a 10-digit phone number.')
-    try {
-      const data = await call(body)
-      setResult({ label, code: data.code ?? data.recovery })
-    } catch (e) { setError(e.message) }
-  }
-
-  async function addPasskey() {
-    setError('')
-    setResult(null)
-    const { error } = await supabase.auth.registerPasskey()
-    if (error) setError(error.message)
-    else setStatus('Passkey saved. You can use it the next time you sign in.')
-  }
-
-  const invite = (kind, label) =>
-    request({ action: 'invite', kind, phone: toPhone(phone) }, label)
-
-  return (
-    <section>
-      <p>{status}</p>
-      {me && <>
-        <ProfileSettings userId={userId} />
-        <AutoDelete userId={userId} />
-        <Notifications />
-        <ThemePicker />
-        <button onClick={addPasskey}>Set up a passkey</button>
-        <Field label="Member’s phone number" type="tel" value={phone}
-          onChange={(e) => setPhone(e.target.value)} />
-        <button onClick={() => invite('join',
-          `Text this invite code and ${window.location.origin} to them. It lasts 7 days.`)}>
-          Create invite
-        </button>
-        {me.is_owner && <button className="quiet" onClick={() => invite('recovery',
-          'Give them this reset code. They choose “Reset password”.')}>
-          Create password reset code
-        </button>}
-        <button className="quiet" onClick={() => request({ action: 'recovery_code' },
-          'Your new recovery code. Save it now; older ones no longer work.')}>
-          Get my recovery code
-        </button>
-      </>}
-      {result && <><p>{result.label}</p><output>{result.code}</output></>}
-      {error && <p role="alert">{error}</p>}
-      {me && <Members userId={userId} isOwner={me.is_owner} />}
-      <button onClick={async () => {
-        await disablePush().catch(() => {})
-        await supabase.auth.signOut({ scope: 'local' })
-      }}>Sign out</button>
-    </section>
-  )
-}
-
 function Main({ userId }) {
   const [view, setView] = useState('chats')
   useEffect(() => { cleanUp() }, [])
   useHeartbeat()
   const tabs = (
-      <nav>
-        <button className={view === 'chats' ? '' : 'quiet'}
-          onClick={() => setView('chats')}>Chats</button>
-        <button className={view === 'account' ? '' : 'quiet'}
-          onClick={() => setView('account')}>Account</button>
-      </nav>
+    <nav>
+      {[['chats', 'chat', 'Chats'], ['members', 'users', 'Members'], ['settings', 'gear', 'Settings']]
+        .map(([id, icon, label]) => (
+          <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)}>
+            <Icon name={icon} />{label}
+          </button>
+        ))}
+    </nav>
   )
-  return <Chats userId={userId} tabs={tabs}
-    account={view === 'account' ? <Home userId={userId} /> : null} />
+  const panel = view === 'members' ? <MembersPanel userId={userId} />
+    : view === 'settings' ? <SettingsPanel userId={userId} /> : null
+  return <Chats userId={userId} tabs={tabs} account={panel} />
 }
 
 export default function App() {
@@ -209,8 +117,9 @@ export default function App() {
   return (
     <main className={session ? 'screen wide' : 'screen'}>
       {!session && <header>
+        <div className="logo"><Icon name="lock" size={44} /></div>
         <h1>Secure Chat</h1>
-        <p>A private chat for invited people.</p>
+        <p>Just your people.</p>
       </header>}
       {session === undefined ? <p>Loading…</p>
         : session ? <Main key={session.user.id} userId={session.user.id} />

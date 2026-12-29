@@ -1,0 +1,85 @@
+:root[data-size='small'] { font-size: 14px; }
+:root[data-size='medium'] { font-size: 15px; }
+:root[data-size='large'] { font-size: 18px; }
+
+body { font-family: 'Times New Roman', Tinos, serif; }
+input, select, textarea { font-size: max(16px, 1rem); }
+input:not([type='checkbox']), button, select { border-radius: 2rem; }
+
+button { transition: transform 0.12s, background-color 0.2s; }
+button:active { transform: scale(0.96); }
+
+.logo {
+  display: inline-flex; padding: 1.2rem; margin-bottom: 0.75rem; border-radius: 2rem;
+  background: var(--me); color: var(--me-text); transform: rotate(-6deg);
+}
+.screen > header { text-align: center; }
+
+.app > nav { background: var(--surface); justify-content: space-around; padding: 0.4rem; }
+.app > nav button {
+  display: flex; flex-direction: column; align-items: center; padding: 0.4rem 0.9rem;
+  background: transparent; color: var(--muted); font-weight: 400;
+}
+.app > nav button.on { background: color-mix(in srgb, var(--me) 18%, transparent); color: var(--text); }
+
+.heading { font-size: 1.9rem; }
+.app aside > section { flex: 1; }
+.app aside button.fab {
+  order: 9; position: sticky; bottom: 5.5rem; align-self: flex-end; margin-top: auto;
+  display: flex; padding: 1rem; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+}
+.fab.open svg { transform: rotate(45deg); }
+
+.pane .top {
+  background: var(--me); color: var(--me-text); padding: 0.5rem 0.6rem;
+  border-radius: 0 0 1.2rem 1.2rem; z-index: 5;
+}
+.pane .top > button.quiet { background: transparent; color: inherit; border: 0; display: flex; }
+.pane .top .title small { color: inherit; }
+.top .avatar { border: 2px solid var(--me-text); }
+.top .search, .top .actions, .top .group-info {
+  background: var(--surface); color: var(--text); padding: 0.5rem; border-radius: 1rem;
+}
+
+form.composer { background: var(--surface); padding: 0.5rem; border-radius: 2rem; }
+form.composer button { display: flex; align-items: center; justify-content: center; min-width: 2.8rem; min-height: 2.8rem; }
+form.composer .thumb button { min-width: 0; min-height: 0; }
+
+.thread .bubble { border-radius: 1.5rem; padding: 0.65rem 1.1rem; animation: pop 0.18s ease-out; }
+.thread .day {
+  align-self: center; background: var(--them); color: var(--muted);
+  border-radius: 1rem; padding: 0.1rem 0.9rem; font-size: 0.85rem;
+}
+:root[data-pattern='on'] .pane {
+  background-image:
+    radial-gradient(color-mix(in srgb, var(--me) 14%, transparent) 2px, transparent 2.5px),
+    radial-gradient(color-mix(in srgb, var(--accent2) 12%, transparent) 5px, transparent 5.5px);
+  background-size: 34px 34px, 68px 68px;
+  background-position: 0 0, 17px 17px;
+}
+.badge { background: var(--accent2); color: #fff; }
+
+@keyframes pop { from { opacity: 0; scale: 0.96; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+@media (max-width: 799px) {
+  .app > nav { position: sticky; bottom: 0; order: 3; z-index: 6; }
+  .app.has-chat > nav { display: none; }
+}
+@media (min-width: 800px) {
+  .app { grid-template-columns: 5.5rem minmax(17rem, 22rem) minmax(0, 1fr); }
+  .app > nav { flex-direction: column; justify-content: flex-start; align-items: center; }
+  .app > nav button { flex: none; padding: 0.5rem; }
+  .app aside button.fab { bottom: 0.5rem; }
+}
+
+details { background: var(--surface); border-radius: 1.2rem; padding: 0.9rem 1.1rem; }
+summary { cursor: pointer; font-size: 1.15rem; font-weight: 700; }
+details > section { margin-top: 0.9rem; }
+
+.app aside button.row, .results button { border-radius: 1.2rem; }
+.app aside button.row { padding: 0.8rem 1rem; }
+.app aside button.row.quiet { background: var(--surface); border-color: transparent; }
+@media (min-width: 800px) {
+  .pane .top > button.quiet.back { display: none; }
+}

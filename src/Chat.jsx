@@ -5,6 +5,7 @@ import Thread from './Thread.jsx'
 import Search from './Search.jsx'
 import GroupInfo from './GroupInfo.jsx'
 import Avatar from './Avatar.jsx'
+import Icon from './Icons.jsx'
 import './chat.css'
 import './layout.css'
 import './list.css'
@@ -106,8 +107,10 @@ export default function Chats({ userId, tabs, account }) {
 
   const list = (
     <section>
-      <button onClick={() => { load(); setPicked(picked ? null : []) }}>
-        {picked ? 'Cancel' : 'New chat'}
+      <h1 className="heading">Chats</h1>
+      <button className={picked ? 'fab open' : 'fab'} aria-label={picked ? 'Cancel' : 'New chat'}
+        onClick={() => { load(); setPicked(picked ? null : []) }}>
+        <Icon name="plus" size={26} />
       </button>
       {picked && <>
         {people.filter((p) => p.id !== userId && !p.removed_at).map((p) => (

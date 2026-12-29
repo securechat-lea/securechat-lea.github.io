@@ -1,37 +1,29 @@
-:root[data-theme='blue'] {
-  --bg: #eef2fb; --text: #131c33; --muted: #505c7a;
-  --them: #ffffff; --me: #2450b8; --me-text: #ffffff;
+:root[data-theme='lagoon'], [data-swatch='lagoon'] { --accent: #0f766e; --accent2: #c2410c; }
+:root[data-theme='sunset'], [data-swatch='sunset'] { --accent: #b93a0c; --accent2: #be185d; }
+:root[data-theme='berry'], [data-swatch='berry'] { --accent: #9d2a7a; --accent2: #6d28d9; }
+:root[data-theme='meadow'], [data-swatch='meadow'] { --accent: #3f6b21; --accent2: #8a6100; }
+
+:root[data-mode='light'] {
+  color-scheme: light;
+  --me: var(--accent); --me-text: #fff; --them: #fff; --surface: #fff;
+  --bg: color-mix(in srgb, var(--accent) 7%, #fff);
+  --text: color-mix(in srgb, var(--accent) 20%, #111);
+  --muted: color-mix(in srgb, var(--accent) 20%, #555);
 }
 
-:root[data-theme='plum'] {
-  --bg: #f6f0f7; --text: #2a1630; --muted: #6b5272;
-  --them: #ffffff; --me: #7a2e86; --me-text: #ffffff;
+:root[data-mode='dark'] {
+  color-scheme: dark;
+  --me: var(--accent); --me-text: #fff; --text: #f3eff4; --muted: #bbb4be;
+  --bg: color-mix(in srgb, var(--accent) 12%, #0e0d11);
+  --surface: color-mix(in srgb, var(--accent) 20%, #141318);
+  --them: color-mix(in srgb, var(--accent) 24%, #222128);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root[data-theme='blue'] {
-    --bg: #0f1524; --text: #e7ecf9; --muted: #a3afcd;
-    --them: #202a42; --me: #8fb0ff; --me-text: #0a1433;
-  }
+.swatches { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.swatches button { background: var(--accent); color: #fff; }
+.swatches button[aria-pressed='true'] { outline: 3px solid var(--text); outline-offset: 2px; }
 
-  :root[data-theme='plum'] {
-    --bg: #1a101d; --text: #f3e8f5; --muted: #c0a6c6;
-    --them: #34223a; --me: #e3a1ee; --me-text: #2b0a31;
-  }
-}
-
-.member {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.member span {
-  overflow-wrap: anywhere;
-}
-
-.member small {
-  display: block;
-  color: var(--muted);
-}
+.member { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.member span { overflow-wrap: anywhere; }
+.member small { display: block; color: var(--muted); }
+.member .avatar small { display: none; }

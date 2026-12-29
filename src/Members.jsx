@@ -27,7 +27,7 @@ export default function Members({ userId, isOwner }) {
 
   return (
     <>
-      <h2>Members</h2>
+      <h2>Everyone here</h2>
       {people.filter((p) => !p.removed_at).map((p) => (
         <div key={p.id} className="member">
           <Avatar path={p.avatar_path} name={p.display_name} />

@@ -15,7 +15,7 @@ async function square(file) {
   return new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.85))
 }
 
-export default function ProfileSettings({ userId }) {
+export default function ProfileSettings({ userId, part }) {
   const [name, setName] = useState('')
   const [path, setPath] = useState(null)
   const [sharing, setSharing] = useState(true)
@@ -57,6 +57,7 @@ export default function ProfileSettings({ userId }) {
 
   return (
     <>
+      {part === 'profile' && <>
       <div className="profile">
         <Avatar path={path} name={name} />
         <label>
@@ -76,7 +77,8 @@ export default function ProfileSettings({ userId }) {
       </label>
       <button type="button" disabled={!name.trim()}
         onClick={() => run(() => save({ display_name: name.trim() }))}>Save name</button>
-      <label className="pick">
+      </>}
+      {part === 'privacy' && <label className="pick">
         <input type="checkbox" role="switch" checked={sharing}
           onChange={(e) => {
             const enabled = e.target.checked
@@ -87,7 +89,7 @@ export default function ProfileSettings({ userId }) {
             })
           }} />
         Show online status and typing
-      </label>
+      </label>}
       {note && <small role="status">{note}</small>}
     </>
   )

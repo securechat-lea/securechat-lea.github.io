@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import { useLive } from './live.js'
 import { Attachment, VoiceButton, sendFile } from './Media.jsx'
 import Camera from './Camera.jsx'
 import Search from './Search.jsx'
+import Icon from './Icons.jsx'
 import { useStatus } from './status.js'
 import { notify } from './push.js'
 
@@ -237,16 +238,16 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
   return (
     <div className="chat">
       <div className="top">
-        <button className="quiet back" aria-label="Back" onClick={onBack}>‹</button>
+        <button className="quiet back" aria-label="Back" onClick={onBack}><Icon name="back" /></button>
         {avatar}
         <div className="title">
           <h2>{title}</h2>
           <small>{line}</small>
         </div>
         <button type="button" className="quiet" aria-label="Search this chat"
-          aria-pressed={searching} onClick={() => setSearching(!searching)}>🔍</button>
+          aria-pressed={searching} onClick={() => setSearching(!searching)}><Icon name="search" /></button>
         <button type="button" className="quiet" aria-label="Chat options"
-          onClick={() => setChatMenu(!chatMenu)}>⋯</button>
+          onClick={() => setChatMenu(!chatMenu)}><Icon name="more" /></button>
         {chatMenu && <div className="actions">
           {info && <button type="button"
             onClick={() => { setShowInfo(!showInfo); setChatMenu(false) }}>
@@ -263,10 +264,19 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
       {more && <button type="button" className="quiet"
         onClick={() => setLimit(limit + 100)}>Load older messages</button>}
       <ul className="thread">
-        {messages.map((m) => {
+        {messages.map((m, i) => {
+          const date = new Date(m.created_at)
+          const newDay = date.toDateString()
+            !== new Date(messages[i - 1]?.created_at ?? 0).toDateString()
+          const yesterday = new Date(Date.now() - 86400000)
+          const day = date.toDateString() === new Date().toDateString() ? 'Today'
+            : date.toDateString() === yesterday.toDateString() ? 'Yesterday'
+            : date.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })
           const mine = m.sender_id === userId
           return (
-            <li key={m.id} id={`m-${m.id}`}
+            <Fragment key={m.id}>
+            {newDay && <li className="day">{day}</li>}
+            <li id={`m-${m.id}`}
               className={`bubble ${mine ? 'me' : 'them'}${target?.id === m.id ? ' found' : ''}`}
               onPointerDown={(e) => swipeStart(e, m)} onPointerMove={swipeMove}
               onPointerUp={swipeEnd} onPointerCancel={swipeEnd}
@@ -317,6 +327,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
                   <button type="button" onClick={() => remove(m, true)}>Delete for everyone</button>}
               </div>}
             </li>
+            </Fragment>
           )
         })}
       </ul>
@@ -343,9 +354,9 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
           if (files.length) pick(files)
         }} />
         <button type="button" className="quiet" aria-label="Add photo or file"
-          disabled={busy || !!editing} onClick={() => picker.current.click()}>+</button>
+          disabled={busy || !!editing} onClick={() => picker.current.click()}><Icon name="plus" /></button>
         <button type="button" className="quiet" aria-label="Take a photo"
-          disabled={busy || !!editing} onClick={() => setCamera(true)}>📷</button>
+          disabled={busy || !!editing} onClick={() => setCamera(true)}><Icon name="camera" /></button>
         <input ref={box} aria-label="Message" placeholder={drafts.length ? 'Add a caption' : 'Message'}
           maxLength={4000} value={text} onChange={(e) => {
             setText(e.target.value)

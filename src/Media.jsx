@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
+import Icon from './Icons.jsx'
 
 // Makes photos smaller. This also removes hidden location data.
 async function shrink(file) {
@@ -102,5 +103,5 @@ export function VoiceButton({ onRecorded, onError, disabled }) {
     </>
   }
   return <button type="button" className="quiet" aria-label="Record voice message"
-    disabled={disabled} onClick={start}>🎤</button>
+    disabled={disabled} onClick={start}><Icon name="mic" /></button>
 }
