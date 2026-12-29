@@ -139,3 +139,39 @@ form.composer:has(.recorder) > :not(.recorder, [role='alert']) { display: none; 
 .recorder .voice { flex: 1; min-width: 0; }
 .recorder .voice input { flex: 1; }
 @keyframes blink { to { opacity: 0.25; } }
+
+/* Time and arrow sit on the same line as short messages */
+.thread .bubble { position: relative; display: flow-root; }
+.thread .bubble > .meta { float: right; margin: 0.25rem 0 -0.2rem 0.8rem; }
+.thread .bubble > .actions { clear: both; }
+
+/* Reactions overlap the bottom-right corner of the message */
+.thread .bubble:has(.reactions) { margin-bottom: 0.9rem; }
+.bubble .reactions {
+  position: absolute; right: 0.6rem; bottom: -0.95rem; display: flex; z-index: 2;
+  background: var(--surface); color: var(--text); border-radius: 1rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.bubble .reactions button { padding: 0 0.35rem; }
+
+/* Smiley beside the message (computers) and its emoji bar */
+.bubble button.react { display: none; }
+@media (hover: hover) {
+  .bubble button.react {
+    display: flex; position: absolute; top: 50%; translate: 0 -50%;
+    padding: 0.4rem; color: var(--muted); opacity: 0;
+  }
+  .bubble.me button.react { right: 100%; }
+  .bubble.them button.react { left: 100%; }
+  .bubble button.react span { display: flex; padding: 0.25rem; border-radius: 50%; background: var(--surface); }
+  .bubble:hover button.react, .bubble button.react:focus-visible { opacity: 1; }
+  .album .bubble button.react { display: none; }
+}
+.bubble .picker {
+  position: absolute; bottom: calc(100% + 0.3rem); display: flex; z-index: 8; width: max-content;
+  background: var(--surface); color: var(--text); border-radius: 2rem; padding: 0.2rem 0.4rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.bubble.me .picker { right: 0; }
+.bubble.them .picker { left: 0; }
+.bubble .picker button { font-size: 1.4rem; padding: 0.2rem 0.3rem; }

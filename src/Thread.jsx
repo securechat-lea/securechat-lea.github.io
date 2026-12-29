@@ -66,6 +66,21 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
   const [chatMenu, setChatMenu] = useState(false)
   const [showInfo, setShowInfo] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
+  const [picking, setPicking] = useState(null) // message whose emoji bar is open
+
+  // A click elsewhere or Escape closes the emoji bar
+  useEffect(() => {
+    if (!picking) return
+    const close = (e) => {
+      if (e.key === 'Escape' || (!e.key && !e.target.closest('.picker, .react'))) setPicking(null)
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [picking])
   const box = useRef(null)
   const { line, sendTyping } = useStatus(chat, userId, nameOf)
   const [error, setError] = useState('')
@@ -217,6 +232,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
 
   function react(m, emoji) {
     setMenu(null)
+    setPicking(null)
     run(async () => check(await supabase.rpc('react',
       { message: m.id, emoji: m.reactions[userId] === emoji ? null : emoji })))
   }
@@ -285,7 +301,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
             <li id={`m-${m.id}`}
               className={`bubble ${mine ? 'me' : 'them'}${target?.id === m.id ? ' found' : ''}`}
               {...gestures(() => setMenu(m.id), m.deleted_at ? null : () => startReply(m), true,
-                'audio, video, input, .actions, .meta button, .quote')}
+                'audio, video, input, .actions, .meta button, .quote, .react, .picker, .reactions')}
               onDoubleClick={(e) => { if (!m.deleted_at && !onControl(e)) startReply(m) }}>
               {chat.is_group && !mine && <small>{nameOf(m.sender_id)}</small>}
               {m.reply_to && !m.deleted_at && <button type="button" className="quote"
@@ -299,10 +315,19 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
               </button>}
               {m.file_path && <Attachment message={m} />}
               {m.deleted_at ? <em>This message was deleted</em> : <span className="text">{m.body}</span>}
-              {!m.deleted_at && <div className="meta">
+              {!m.deleted_at && <button type="button" className="react" aria-label="React"
+                onClick={() => setPicking(picking === m.id ? null : m.id)}>
+                <span><Icon name="smile" size={18} /></span>
+              </button>}
+              {picking === m.id && <div className="picker">
+                {emojis.map((emoji) => (
+                  <button key={emoji} type="button" onClick={() => react(m, emoji)}>{emoji}</button>
+                ))}
+              </div>}
+              {!m.deleted_at && Object.keys(m.reactions).length > 0 && <div className="reactions">
                 {Object.entries(tally(m.reactions)).map(([emoji, count]) => (
                   <button key={emoji} type="button" onClick={() => react(m, emoji)}>
-                    {emoji} {count}
+                    {emoji}{count > 1 && ` ${count}`}
                   </button>
                 ))}
               </div>}
@@ -315,7 +340,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
                   {isRead(m) ? '✓✓' : '✓'}
                 </span>}
                 <button type="button" aria-label="Message options"
-                  onClick={() => setMenu(menu === m.id ? null : m.id)}>⋯</button>
+                  onClick={() => setMenu(menu === m.id ? null : m.id)}><Icon name="down" size={16} /></button>
               </div>
               {menu === m.id && <div className="actions">
                 <button type="button" onClick={() => setMenu(null)}>Close</button>
