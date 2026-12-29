@@ -156,10 +156,13 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
     try {
       await task()
       await load()
+      setBusy(false)
+      return true
     } catch (e) {
       setError(e.message)
     }
     setBusy(false)
+    return false
   }
 
   function send(event) {

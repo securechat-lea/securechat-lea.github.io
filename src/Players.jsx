@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import Icon from './Icons.jsx'
 
 const stop = (e) => e.stopPropagation()
-const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 export function Photo({ url, name }) {
   const viewer = useRef(null)
@@ -24,11 +24,11 @@ export function Photo({ url, name }) {
   )
 }
 
-export function Voice({ url }) {
+export function Voice({ url, seconds = 0 }) {
   const audio = useRef(null)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
-  const [length, setLength] = useState(0)
+  const [length, setLength] = useState(seconds)
   const measure = () => {
     if (Number.isFinite(audio.current.duration)) setLength(audio.current.duration)
   }

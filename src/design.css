@@ -126,3 +126,16 @@ dialog.confirm {
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
 dialog.confirm div { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+
+/* While recording or reviewing, the recorder takes over the typing bar */
+form.composer:has(.recorder) > :not(.recorder, [role='alert']) { display: none; }
+.recorder { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; gap: 0.5rem; }
+.wave {
+  flex: 1; min-width: 0; height: 2.2rem; overflow: hidden;
+  display: flex; align-items: center; justify-content: flex-end; gap: 2px;
+}
+.wave i { flex: 0 0 3px; border-radius: 2px; background: var(--text); }
+.dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #d92d20; animation: blink 0.8s infinite alternate; }
+.recorder .voice { flex: 1; min-width: 0; }
+.recorder .voice input { flex: 1; }
+@keyframes blink { to { opacity: 0.25; } }

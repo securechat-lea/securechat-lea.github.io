@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
-import Icon from './Icons.jsx'
 import { Photo, Voice } from './Players.jsx'
 
 // Makes photos smaller. This also removes hidden location data.
@@ -60,49 +59,4 @@ export function Attachment({ message }) {
   return <a href={url}>Download {name}</a>
 }
 
-export function VoiceButton({ onRecorded, onError, disabled }) {
-  const [recording, setRecording] = useState(false)
-  const recorder = useRef(null)
-
-  function stop(keep) {
-    const active = recorder.current
-    if (!active) return
-    active.keep = keep
-    recorder.current = null
-    active.stop()
-  }
-  useEffect(() => () => stop(false), [])
-
-  async function start() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      // MP4 plays on both iPhone and Android
-      const type = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/webm'
-      const active = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32000 })
-      const parts = []
-      active.ondataavailable = (e) => parts.push(e.data)
-      const limit = setTimeout(() => stop(true), 120000)
-      active.onstop = () => {
-        clearTimeout(limit)
-        stream.getTracks().forEach((track) => track.stop())
-        setRecording(false)
-        const extension = type === 'audio/mp4' ? 'm4a' : 'webm'
-        if (active.keep) onRecorded(new File(parts, `voice.${extension}`, { type }))
-      }
-      active.start()
-      recorder.current = active
-      setRecording(true)
-    } catch {
-      onError('Couldn’t use the microphone. Check your browser’s permission.')
-    }
-  }
-
-  if (recording) {
-    return <>
-      <button type="button" onClick={() => stop(true)}>Send voice</button>
-      <button type="button" className="quiet" onClick={() => stop(false)}>Cancel</button>
-    </>
-  }
-  return <button type="button" className="quiet" aria-label="Record voice message"
-    disabled={disabled} onClick={start}><Icon name="mic" /></button>
-}
+export { VoiceButton } from './Recorder.jsx'
