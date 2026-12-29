@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
+import { confirmDialog } from './dialog.js'
 
 export default function GroupInfo({ chat, userId, people, onChanged }) {
   const [creator, setCreator] = useState(null)
@@ -24,7 +25,7 @@ export default function GroupInfo({ chat, userId, people, onChanged }) {
   }
 
   async function deleteGroup() {
-    if (!window.confirm('Delete this group and its files for everyone? This can’t be undone.')) return
+    if (!await confirmDialog('Delete this group and its files for everyone? This can’t be undone.')) return
     setError('')
     const { data, error } = await supabase.functions.invoke('accounts',
       { body: { action: 'delete_group', chat: chat.id } })
@@ -32,10 +33,10 @@ export default function GroupInfo({ chat, userId, people, onChanged }) {
     onChanged()
   }
 
-  function leave() {
+  async function leave() {
     // The last person out deletes the group
     if (members.length === 1) return deleteGroup()
-    if (window.confirm('Leave this group? You will lose access to its messages.')) manage('leave')
+    if (await confirmDialog('Leave this group? You will lose access to its messages.')) manage('leave')
   }
 
   return (
@@ -47,8 +48,8 @@ export default function GroupInfo({ chat, userId, people, onChanged }) {
         <div key={p.id} className="member">
           <span>{p.display_name}{p.id === creator && ' (creator)'}</span>
           {p.id !== userId && p.id !== creator &&
-            <button type="button" className="quiet" onClick={() => {
-              if (window.confirm(`Remove ${p.display_name} from the group?`)) {
+            <button type="button" className="quiet" onClick={async () => {
+              if (await confirmDialog(`Remove ${p.display_name} from the group?`)) {
                 manage('remove', { person: p.id })
               }
             }}>Remove</button>}

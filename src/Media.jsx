@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.js'
 import Icon from './Icons.jsx'
+import { Photo, Voice } from './Players.jsx'
 
 // Makes photos smaller. This also removes hidden location data.
 async function shrink(file) {
@@ -53,8 +54,8 @@ export function Attachment({ message }) {
   }, [path, name, image, audio, video])
 
   if (!url) return <em>Loading file…</em>
-  if (image) return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={name} /></a>
-  if (audio) return <audio controls preload="metadata" src={url} />
+  if (image) return <Photo url={url} name={name} />
+  if (audio) return <Voice url={url} />
   if (video) return <video controls playsInline preload="metadata" src={url} />
   return <a href={url}>Download {name}</a>
 }

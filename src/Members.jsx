@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
+import { confirmDialog } from './dialog.js'
 import Avatar from './Avatar.jsx'
 
 export default function Members({ userId, isOwner }) {
@@ -15,7 +16,7 @@ export default function Members({ userId, isOwner }) {
   useEffect(() => { load() }, [load])
 
   async function remove(person) {
-    if (!window.confirm(`Remove ${person.display_name}? They will lose access.`)) return
+    if (!await confirmDialog(`Remove ${person.display_name}? They will lose access.`)) return
     setError('')
     const { data, error } = await supabase.functions.invoke('accounts',
       { body: { action: 'remove', target: person.id } })

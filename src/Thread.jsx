@@ -5,6 +5,7 @@ import { Attachment, VoiceButton, sendFile } from './Media.jsx'
 import Camera from './Camera.jsx'
 import Search from './Search.jsx'
 import Icon from './Icons.jsx'
+import { gestures } from './gestures.js'
 import { useStatus } from './status.js'
 import { notify } from './push.js'
 
@@ -34,6 +35,19 @@ function Preview({ file, onRemove, disabled }) {
   )
 }
 
+const isPhoto = (m) => m && !m.deleted_at && m.file_type?.startsWith('image/')
+// Photos sent together by one person share a grid
+function group(list) {
+  const sets = []
+  list.forEach((m, i) => {
+    const before = list[i - 1]
+    if (isPhoto(m) && isPhoto(before) && before.sender_id === m.sender_id && !m.reply_to
+      && new Date(m.created_at) - new Date(before.created_at) < 120000) sets.at(-1).push([m, i])
+    else sets.push([[m, i]])
+  })
+  return sets
+}
+
 export default function Thread({ chat, title, userId, nameOf, focus, onBack, onRemove, info, avatar }) {
   const [messages, setMessages] = useState([])
   const [readers, setReaders] = useState([])
@@ -51,7 +65,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
   const jumped = useRef(null)
   const [chatMenu, setChatMenu] = useState(false)
   const [showInfo, setShowInfo] = useState(false)
-  const swipe = useRef(null)
+  const [attachOpen, setAttachOpen] = useState(false)
   const box = useRef(null)
   const { line, sendTyping } = useStatus(chat, userId, nameOf)
   const [error, setError] = useState('')
@@ -150,6 +164,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
 
   function send(event) {
     event.preventDefault()
+    if (busy) return
     const body = text.trim()
     if (editing) {
       if (!body && !editing.file_path) return
@@ -189,25 +204,12 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
     box.current?.focus()
   }
 
-  const onControl = (e) => e.target.closest('button, audio, video')
+  const onControl = (e) => e.target.closest('button, audio, video, input')
 
-  // Swipe a message to the right to reply (touch screens)
-  function swipeStart(e, m) {
-    if (e.pointerType === 'mouse' || m.deleted_at || onControl(e)) return
-    swipe.current = { m, element: e.currentTarget, x: e.clientX, distance: 0 }
-  }
-  function swipeMove(e) {
-    const s = swipe.current
-    if (!s) return
-    s.distance = Math.max(0, Math.min(80, e.clientX - s.x))
-    s.element.style.transform = s.distance > 10 ? `translateX(${s.distance}px)` : ''
-  }
-  function swipeEnd(e) {
-    const s = swipe.current
-    if (!s) return
-    swipe.current = null
-    s.element.style.transform = ''
-    if (e.type === 'pointerup' && s.distance >= 50) startReply(s.m)
+  function choose(accept) {
+    setAttachOpen(false)
+    picker.current.accept = accept
+    picker.current.click()
   }
 
   function react(m, emoji) {
@@ -264,7 +266,8 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
       {more && <button type="button" className="quiet"
         onClick={() => setLimit(limit + 100)}>Load older messages</button>}
       <ul className="thread">
-        {messages.map((m, i) => {
+        {group(messages).map((set) => {
+          const bubbles = set.map(([m, i]) => {
           const date = new Date(m.created_at)
           const newDay = date.toDateString()
             !== new Date(messages[i - 1]?.created_at ?? 0).toDateString()
@@ -278,8 +281,8 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
             {newDay && <li className="day">{day}</li>}
             <li id={`m-${m.id}`}
               className={`bubble ${mine ? 'me' : 'them'}${target?.id === m.id ? ' found' : ''}`}
-              onPointerDown={(e) => swipeStart(e, m)} onPointerMove={swipeMove}
-              onPointerUp={swipeEnd} onPointerCancel={swipeEnd}
+              {...gestures(() => setMenu(m.id), m.deleted_at ? null : () => startReply(m), true,
+                'audio, video, input, .actions, .meta button, .quote')}
               onDoubleClick={(e) => { if (!m.deleted_at && !onControl(e)) startReply(m) }}>
               {chat.is_group && !mine && <small>{nameOf(m.sender_id)}</small>}
               {m.reply_to && !m.deleted_at && <button type="button" className="quote"
@@ -292,7 +295,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
                 {snippet(quotable.get(m.reply_to))}
               </button>}
               {m.file_path && <Attachment message={m} />}
-              {m.deleted_at ? <em>This message was deleted</em> : m.body}
+              {m.deleted_at ? <em>This message was deleted</em> : <span className="text">{m.body}</span>}
               {!m.deleted_at && <div className="meta">
                 {Object.entries(tally(m.reactions)).map(([emoji, count]) => (
                   <button key={emoji} type="button" onClick={() => react(m, emoji)}>
@@ -312,6 +315,11 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
                   onClick={() => setMenu(menu === m.id ? null : m.id)}>⋯</button>
               </div>
               {menu === m.id && <div className="actions">
+                <button type="button" onClick={() => setMenu(null)}>Close</button>
+                {m.body && <button type="button" onClick={() => {
+                  navigator.clipboard.writeText(m.body)
+                  setMenu(null)
+                }}>Copy</button>}
                 {!m.deleted_at && emojis.map((emoji) => (
                   <button key={emoji} type="button" onClick={() => react(m, emoji)}>{emoji}</button>
                 ))}
@@ -329,6 +337,12 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
             </li>
             </Fragment>
           )
+          })
+          const first = set[0][0]
+          return set.length === 1 ? bubbles
+            : <li key={`album-${first.id}`} className={first.sender_id === userId ? 'album mine' : 'album'}>
+              <ul>{bubbles}</ul>
+            </li>
         })}
       </ul>
       {!messages.length && <p>No messages yet. Say hello.</p>}
@@ -353,14 +367,28 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
           e.target.value = ''
           if (files.length) pick(files)
         }} />
-        <button type="button" className="quiet" aria-label="Add photo or file"
-          disabled={busy || !!editing} onClick={() => picker.current.click()}><Icon name="plus" /></button>
-        <button type="button" className="quiet" aria-label="Take a photo"
-          disabled={busy || !!editing} onClick={() => setCamera(true)}><Icon name="camera" /></button>
-        <input ref={box} aria-label="Message" placeholder={drafts.length ? 'Add a caption' : 'Message'}
-          maxLength={4000} value={text} onChange={(e) => {
+        {attachOpen && <div className="actions">
+          <button type="button" onClick={() => choose('image/*,video/*')}>Photo or video</button>
+          <button type="button" onClick={() => { setAttachOpen(false); setCamera(true) }}>Camera</button>
+          <button type="button" onClick={() => choose('')}>File</button>
+        </div>}
+        <button type="button" className="quiet" aria-label="Attach" aria-expanded={attachOpen}
+          disabled={busy || !!editing} onClick={() => setAttachOpen(!attachOpen)}>
+          <Icon name="plus" />
+        </button>
+        <textarea ref={box} aria-label="Message" maxLength={4000} value={text}
+          placeholder={drafts.length ? 'Add a caption' : 'Message'}
+          rows={Math.min(5, text.split('\n').length)}
+          onChange={(e) => {
             setText(e.target.value)
             if (e.target.value && !editing) sendTyping()
+          }}
+          onKeyDown={(e) => {
+            // Enter sends on computers; Shift+Enter starts a new line
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing
+              || !window.matchMedia('(hover: hover)').matches) return
+            e.preventDefault()
+            e.currentTarget.form.requestSubmit()
           }} />
         {!drafts.length && !editing && !text.trim()
           ? <VoiceButton disabled={busy} onError={setError}

@@ -6,6 +6,8 @@ import Search from './Search.jsx'
 import GroupInfo from './GroupInfo.jsx'
 import Avatar from './Avatar.jsx'
 import Icon from './Icons.jsx'
+import { gestures } from './gestures.js'
+import { confirmDialog } from './dialog.js'
 import './chat.css'
 import './layout.css'
 import './list.css'
@@ -90,10 +92,10 @@ export default function Chats({ userId, tabs, account }) {
     const question = action === 'delete' || action === 'purge'
       ? `Permanently delete your copy of “${chatName(chat)}”? This can’t be undone.`
       : null
-    if (question && !window.confirm(question)) return
+    if (question && !await confirmDialog(question)) return
     setError('')
     const { error } = await supabase.rpc('chat_trash', { chat: chat.id, action })
-    if (error) return window.alert(error.message)
+    if (error) return setError(error.message)
     if (action === 'trash' || action === 'delete') setOpenId(null)
     load()
   }
@@ -154,7 +156,8 @@ export default function Chats({ userId, tabs, account }) {
         ))}
         {view === 'trash' && !trashed.length && <p>Trash is empty.</p>}
         {view !== 'trash' && visible.map((c) => (
-          <div key={c.id} className="chat-row">
+          <div key={c.id} className="chat-row"
+            {...gestures(() => setMenu(c.id), () => setMenu(c.id), false, '.actions')}>
             {photo(c)}
             <button className={c.id === openId ? 'row' : 'row quiet'}
               onClick={() => { setFocus(null); setOpenId(c.id) }}>
@@ -172,9 +175,8 @@ export default function Chats({ userId, tabs, account }) {
                 {c.unread > 0 && <span className="badge">{c.unread}</span>}
               </span>
             </button>
-            <button className="quiet" aria-label={`Options for ${chatName(c)}`}
-              onClick={() => setMenu(menu === c.id ? null : c.id)}>⋯</button>
             {menu === c.id && <div className="actions">
+              <button onClick={() => setMenu(null)}>Close</button>
               {!c.archived && <button onClick={() => flag(c, !c.pinned, false)}>
                 {c.pinned ? 'Unpin' : 'Pin'}
               </button>}
