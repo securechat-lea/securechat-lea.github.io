@@ -175,3 +175,9 @@ form.composer:has(.recorder) > :not(.recorder, [role='alert']) { display: none; 
 .bubble.me .picker { right: 0; }
 .bubble.them .picker { left: 0; }
 .bubble .picker button { font-size: 1.4rem; padding: 0.2rem 0.3rem; }
+
+.composer .jump { position: absolute; right: 0.5rem; bottom: calc(100% + 0.5rem); gap: 0.25rem; }
+.thread .new-line { align-self: stretch; text-align: center; color: var(--accent2); font-weight: 700; border-top: 2px solid var(--accent2); }
+.bubble mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; }
+.actions.forward { flex-basis: 100%; flex-direction: column; align-items: stretch; max-height: 40dvh; overflow-y: auto; }
+form.composer .mentions { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.3rem; }

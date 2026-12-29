@@ -7,6 +7,7 @@ import Appearance from './Theme.jsx'
 import AutoDelete from './AutoDelete.jsx'
 import Notifications from './Notifications.jsx'
 import { disablePush } from './push.js'
+import { clearDrafts } from './Extras.jsx'
 
 // Runs a server request and shows the code it returns
 function useCode() {
@@ -102,6 +103,7 @@ export function SettingsPanel({ userId }) {
       </details>
       <button className="quiet" onClick={async () => {
         await disablePush().catch(() => {})
+        clearDrafts()
         await supabase.auth.signOut({ scope: 'local' })
       }}>Sign out</button>
     </section>

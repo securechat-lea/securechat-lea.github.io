@@ -6,6 +6,7 @@ import Camera from './Camera.jsx'
 import Search from './Search.jsx'
 import Icon from './Icons.jsx'
 import { gestures } from './gestures.js'
+import { readDraft, saveDraft, findMentions, withMentions, Forward } from './Extras.jsx'
 import { useStatus } from './status.js'
 import { notify } from './push.js'
 
@@ -48,10 +49,18 @@ function group(list) {
   return sets
 }
 
-export default function Thread({ chat, title, userId, nameOf, focus, onBack, onRemove, info, avatar }) {
+export default function Thread({ chat, title, userId, nameOf, focus, onBack, onRemove, info, avatar, members, targets, mute }) {
   const [messages, setMessages] = useState([])
   const [readers, setReaders] = useState([])
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => readDraft(chat.id))
+  const [forwarding, setForwarding] = useState(null)
+  const [away, setAway] = useState(false) // scrolled up from the newest message
+  const [unseen, setUnseen] = useState(0)
+  const [unread, setUnread] = useState(null)
+  const firstLoad = useRef(true)
+  const atBottom = useRef(true)
+  const placed = useRef(false)
+  const openedAt = useRef(new Date())
   const [drafts, setDrafts] = useState([])
   const [camera, setCamera] = useState(false)
   const [menu, setMenu] = useState(null)
@@ -91,7 +100,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
   const load = useCallback(async () => {
     const [m, r] = await Promise.all([
       supabase.from('messages')
-        .select('id, sender_id, body, created_at, deleted_at, edited_at, reactions, reply_to, file_path, file_name, file_type, hidden_messages(user_id)')
+        .select('id, sender_id, body, created_at, deleted_at, edited_at, reactions, reply_to, forwarded, file_path, file_name, file_type, hidden_messages(user_id)')
         .eq('conversation_id', chat.id)
         .order('created_at', { ascending: false }).limit(limit),
       supabase.from('conversation_members')
@@ -99,6 +108,11 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
     ])
     const failed = m.error || r.error
     if (failed) return setError(failed.message)
+    // Remember where you had read up to, before marking anything as read
+    if (firstLoad.current) {
+      firstLoad.current = false
+      setUnread(r.data.find((x) => x.user_id === userId)?.last_read_at ?? null)
+    }
     setReaders(r.data.filter(
       (x) => x.user_id !== userId && !x.profiles?.removed_at))
     // Also fetch quoted messages that are older than the ones loaded
@@ -126,7 +140,37 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
   }, [load])
 
   const lastId = messages.at(-1)?.id
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [lastId])
+  const firstNew = unread && messages.find((m) => m.sender_id !== userId
+    && new Date(m.created_at) > new Date(unread)
+    && new Date(m.created_at) <= openedAt.current)?.id
+
+  useEffect(() => {
+    const watcher = new IntersectionObserver(([entry]) => {
+      atBottom.current = entry.isIntersecting
+      setAway(!entry.isIntersecting)
+      if (entry.isIntersecting) setUnseen(0)
+    }, { rootMargin: '0px 0px 80px 0px' })
+    watcher.observe(end.current)
+    return () => watcher.disconnect()
+  }, [])
+
+  // New messages only pull you down if you are already at the bottom
+  useEffect(() => {
+    if (!lastId) return
+    const line = !placed.current && document.getElementById('new-line')
+    if (line) line.scrollIntoView({ block: 'center' })
+    else if (!placed.current || atBottom.current || messages.at(-1).sender_id === userId) {
+      end.current.scrollIntoView({ block: 'end' })
+    } else setUnseen((n) => n + 1)
+    placed.current = true
+  }, [lastId])
+
+  useEffect(() => { if (!editing) saveDraft(chat.id, text) }, [text, editing, chat.id])
+
+  // Suggest names after typing @ in a group
+  const typed = chat.is_group ? /@([^@\n]*)$/.exec(text)?.[1] : undefined
+  const suggestions = typed === undefined ? [] : members.filter((p) =>
+    p.id !== userId && p.display_name.toLowerCase().startsWith(typed.toLowerCase()) && p.display_name !== typed.trim())
 
   useEffect(() => { if (focus) setTarget(focus) }, [focus])
 
@@ -189,14 +233,15 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
       return run(async () => {
         check(await supabase.from('messages').update({ body }).eq('id', editing.id))
         setEditing(null)
-        setText('')
+        setText(readDraft(chat.id))
       })
     }
     if (!drafts.length && !body) return
     run(async () => {
       if (!drafts.length) {
         check(await supabase.from('messages')
-          .insert({ conversation_id: chat.id, body, reply_to: replyTo?.id }))
+          .insert({ conversation_id: chat.id, body, reply_to: replyTo?.id,
+            mentions: findMentions(body, members) }))
       }
       // The caption goes with the first file; anything unsent stays selected
       let caption = body
@@ -216,7 +261,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
 
   function startReply(m) {
     setMenu(null)
-    if (editing) setText('')
+    if (editing) setText(readDraft(chat.id))
     setEditing(null)
     setReplyTo(m)
     box.current?.focus()
@@ -274,6 +319,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
             onClick={() => { setShowInfo(!showInfo); setChatMenu(false) }}>
             {showInfo ? 'Close group info' : 'Group info'}
           </button>}
+          {mute}
           <button type="button" onClick={() => onRemove('trash')}>Move chat to Trash</button>
           <button type="button" onClick={() => onRemove('delete')}>Delete permanently</button>
         </div>}
@@ -298,6 +344,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
           return (
             <Fragment key={m.id}>
             {newDay && <li className="day">{day}</li>}
+            {m.id === firstNew && <li id="new-line" className="new-line">New messages</li>}
             <li id={`m-${m.id}`}
               className={`bubble ${mine ? 'me' : 'them'}${target?.id === m.id ? ' found' : ''}`}
               {...gestures(() => setMenu(m.id), m.deleted_at ? null : () => startReply(m), true,
@@ -313,8 +360,9 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
                   <strong>{nameOf(quotable.get(m.reply_to).sender_id)}: </strong>}
                 {snippet(quotable.get(m.reply_to))}
               </button>}
+              {m.forwarded && !m.deleted_at && <small><em>Forwarded</em></small>}
               {m.file_path && <Attachment message={m} />}
-              {m.deleted_at ? <em>This message was deleted</em> : <span className="text">{m.body}</span>}
+              {m.deleted_at ? <em>This message was deleted</em> : <span className="text">{withMentions(m.body, members)}</span>}
               {!m.deleted_at && <button type="button" className="react" aria-label="React"
                 onClick={() => setPicking(picking === m.id ? null : m.id)}>
                 <span><Icon name="smile" size={18} /></span>
@@ -344,6 +392,10 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
               </div>
               {menu === m.id && <div className="actions">
                 <button type="button" onClick={() => setMenu(null)}>Close</button>
+                {!m.deleted_at && <button type="button" onClick={() => {
+                  setMenu(null)
+                  setForwarding(m)
+                }}>Forward</button>}
                 {m.body && <button type="button" onClick={() => {
                   navigator.clipboard.writeText(m.body)
                   setMenu(null)
@@ -376,6 +428,19 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
       {!messages.length && <p>No messages yet. Say hello.</p>}
       <div ref={end} />
       <form className="composer" onSubmit={send}>
+        {away && <button type="button" className="jump" aria-label="Jump to latest message"
+          onClick={() => end.current.scrollIntoView({ behavior: 'smooth', block: 'end' })}>
+          <Icon name="down" />{unseen > 0 && <span className="badge">{unseen}</span>}
+        </button>}
+        {forwarding && <Forward message={forwarding} targets={targets}
+          onError={setError} onDone={() => setForwarding(null)} />}
+        {suggestions.length > 0 && <div className="mentions">
+          {suggestions.map((p) => <button key={p.id} type="button" className="quiet"
+            onClick={() => {
+              setText(text.slice(0, text.lastIndexOf('@')) + `@${p.display_name} `)
+              box.current.focus()
+            }}>@{p.display_name}</button>)}
+        </div>}
         {replyTo && <div className="draft">
           <span>Replying to {nameOf(replyTo.sender_id)}: {snippet(replyTo).slice(0, 80)}</span>
           <button type="button" className="quiet" onClick={() => setReplyTo(null)}>Cancel</button>
@@ -383,7 +448,7 @@ export default function Thread({ chat, title, userId, nameOf, focus, onBack, onR
         {editing && <div className="draft">
           <span>Editing message</span>
           <button type="button" className="quiet"
-            onClick={() => { setEditing(null); setText('') }}>Cancel</button>
+            onClick={() => { setEditing(null); setText(readDraft(chat.id)) }}>Cancel</button>
         </div>}
         {drafts.length > 0 && <div className="draft">
           {drafts.map((file, i) => <Preview key={`${file.name}-${file.lastModified}-${i}`}

@@ -6,6 +6,7 @@ import Search from './Search.jsx'
 import GroupInfo from './GroupInfo.jsx'
 import Avatar from './Avatar.jsx'
 import Icon from './Icons.jsx'
+import { Mute, readDraft } from './Extras.jsx'
 import { gestures } from './gestures.js'
 import { confirmDialog } from './dialog.js'
 import './chat.css'
@@ -33,7 +34,16 @@ function when(value) {
 export default function Chats({ userId, tabs, account }) {
   const [people, setPeople] = useState([])
   const [chats, setChats] = useState([])
-  const [openId, setOpenId] = useState(null)
+  // A tapped notification arrives as ?chat=... or as a message from the service worker
+  const [openId, setOpenId] = useState(
+    () => new URLSearchParams(window.location.search).get('chat'))
+  const [muted, setMuted] = useState({})
+  useEffect(() => {
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname)
+    const open = (e) => { if (e.data?.chat) { setFocus(null); setOpenId(e.data.chat) } }
+    navigator.serviceWorker?.addEventListener('message', open)
+    return () => navigator.serviceWorker?.removeEventListener('message', open)
+  }, [])
   const [focus, setFocus] = useState(null) // message picked from search
   const [picked, setPicked] = useState(null) // null means the picker is closed
   const [title, setTitle] = useState('')
@@ -42,6 +52,8 @@ export default function Chats({ userId, tabs, account }) {
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
+    supabase.from('chat_settings').select('conversation_id, muted_until').then(({ data }) =>
+      setMuted(Object.fromEntries((data ?? []).map((s) => [s.conversation_id, s.muted_until]))))
     const [p, c] = await Promise.all([
       supabase.from('profiles').select('id, display_name, avatar_path, removed_at').order('display_name'),
       supabase.rpc('chat_list'),
@@ -68,6 +80,9 @@ export default function Chats({ userId, tabs, account }) {
       people.find((p) => p.id !== userId && chat.member_ids.includes(p.id))
     return <Avatar path={other?.avatar_path} name={chatName(chat)} />
   }
+
+  const isMuted = (id) => new Date(muted[id] ?? 0) > new Date()
+  const mute = (id) => <Mute chatId={id} until={muted[id]} onChanged={load} />
 
   async function start() {
     setError('')
@@ -162,7 +177,7 @@ export default function Chats({ userId, tabs, account }) {
             <button className={c.id === openId ? 'row' : 'row quiet'}
               onClick={() => { setFocus(null); setOpenId(c.id) }}>
               <span className="line">
-                <span>{c.pinned && '📌 '}<strong>{chatName(c)}</strong></span>
+                <span>{c.pinned && '📌 '}<strong>{chatName(c)}</strong>{isMuted(c.id) && ' · muted'}</span>
                 <small>{when(c.last_at)}</small>
               </span>
               <span className="line">
@@ -170,12 +185,13 @@ export default function Chats({ userId, tabs, account }) {
                   {c.last_sender === userId && 'You: '}
                   {c.is_group && c.last_sender && c.last_sender !== userId &&
                     `${nameOf(c.last_sender)}: `}
-                  {preview(c)}
+                  {c.id !== openId && readDraft(c.id) ? `Draft: ${readDraft(c.id)}` : preview(c)}
                 </span>
                 {c.unread > 0 && <span className="badge">{c.unread}</span>}
               </span>
             </button>
             {menu === c.id && <div className="actions">
+              {mute(c.id)}
               <button onClick={() => setMenu(null)}>Close</button>
               {!c.archived && <button onClick={() => flag(c, !c.pinned, false)}>
                 {c.pinned ? 'Unpin' : 'Pin'}
@@ -201,7 +217,9 @@ export default function Chats({ userId, tabs, account }) {
       </aside>
       <div className="pane">
         {open ? <Thread key={open.id} chat={open} title={chatName(open)} avatar={photo(open)} userId={userId}
-          nameOf={nameOf} focus={focus}
+          nameOf={nameOf} focus={focus} mute={mute(open.id)}
+          members={people.filter((p) => !p.removed_at && open.member_ids.includes(p.id))}
+          targets={listed.filter((c) => c.id !== open.id).map((c) => ({ id: c.id, name: chatName(c) }))}
           onRemove={(action) => removeChat(open, action)}
           info={open.is_group &&
             <GroupInfo chat={open} userId={userId} people={people} onChanged={load} />} onBack={() => setOpenId(null)} />
